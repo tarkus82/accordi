@@ -37,6 +37,18 @@
   #topbar .grp { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; margin-right: 10px; }
   #trLabel { min-width: 58px; font-weight: bold; font-size: 15px; }
   .big { font-size: 22px; font-weight: bold; }
+  #trLabel { border: 1px solid #e8b89c; }
+  #keyPicker { position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 15; display: none; }
+  #keyPicker.open { display: block; }
+  #keyBox {
+    position: absolute; top: 58px; left: 8px; width: 330px; padding: 12px; background: #fff;
+    border: 1px solid #e4ddcc; border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.2);
+  }
+  #keyBox h4 { margin: 0 0 8px 4px; font-size: 15px; color: #666; font-weight: normal; }
+  #keyGrid button { width: 74px; height: 48px; margin: 2px; border: 1px solid #eee; font-size: 18px; color: #222; }
+  #keyGrid button.cur { background: #c2410c; color: #fff; border-color: #c2410c; font-weight: bold; }
+  #keyGrid button.orig { border-color: #c2410c; }
+  #keyBox .note { font-size: 13px; color: #999; margin: 8px 4px 0; }
 
   /* Pagina con il testo (scorre la finestra intera: più fluido sull'iPad 2) */
   #main { margin-right: 300px; padding: 80px 40px 60vh; min-height: 100vh; }
@@ -164,7 +176,7 @@
 <div id="topbar">
   <div class="grp">
     <button id="trDown" class="big" title="Abbassa di un semitono">&minus;</button>
-    <button id="trLabel" title="Torna alla tonalità originale">Tono</button>
+    <button id="trLabel" title="Scegli la tonalità">Tono</button>
     <button id="trUp" class="big" title="Alza di un semitono">+</button>
   </div>
   <div class="grp">
@@ -174,6 +186,14 @@
   <div class="sp"></div>
   <button id="editBtn">Modifica</button>
   <button id="toggleList">Elenco</button>
+</div>
+
+<div id="keyPicker">
+  <div id="keyBox">
+    <h4 id="keyTitle">Scegli la tonalità</h4>
+    <div id="keyGrid"></div>
+    <div class="note" id="keyNote"></div>
+  </div>
 </div>
 
 <div id="main">
@@ -285,18 +305,20 @@
     else if (nx === 'b' || nx === '♭') { v += 11; len++; flat = true; }
     return { v: v % 12, len: len, it: it, flat: flat };
   }
-  function transposeOne(ch, shift) {
+  // acc: 'b' o '#' per forzare bemolle o diesis (dipende dalla tonalità scelta), altrimenti come scritto.
+  function transposeOne(ch, shift, acc) {
     var r = noteRoot(ch);
     if (!r) return ch;
-    var names = r.it ? (r.flat ? IT_F : IT_S) : (r.flat ? EN_F : EN_S);
+    var flat = acc ? acc === 'b' : r.flat;
+    var names = r.it ? (flat ? IT_F : IT_S) : (flat ? EN_F : EN_S);
     return names[(r.v + shift) % 12] + ch.substring(r.len);
   }
-  function transpose(chord, n) {
+  function transpose(chord, n, acc) {
     var shift = ((n % 12) + 12) % 12;
     if (!shift || !chord) return chord;
     var slash = chord.indexOf('/');
-    if (slash > 0) return transposeOne(chord.substring(0, slash), shift) + '/' + transposeOne(chord.substring(slash + 1), shift);
-    return transposeOne(chord, shift);
+    if (slash > 0) return transposeOne(chord.substring(0, slash), shift, acc) + '/' + transposeOne(chord.substring(slash + 1), shift, acc);
+    return transposeOne(chord, shift, acc);
   }
 
   // ---------- Lettura del testo ----------
@@ -330,7 +352,7 @@
     }
     return out;
   }
-  function renderSheet(text, tr) {
+  function renderSheet(text, tr, acc) {
     var lines = String(text).split(/\r?\n/), html = '', i, j, t, line, toks, hasC, hasL, bare;
     for (i = 0; i < lines.length; i++) {
       line = trim(lines[i]);
@@ -350,7 +372,7 @@
         t = toks[j];
         bare = t.chord !== null && (!hasL || !trim(t.text));
         html += '<span class="tk' + (bare ? ' bare' : '') + '">';
-        if (hasC) html += '<span class="ch">' + (t.chord !== null ? esc(transpose(t.chord, tr)) : '&nbsp;') + '</span>';
+        if (hasC) html += '<span class="ch">' + (t.chord !== null ? esc(transpose(t.chord, tr, acc)) : '&nbsp;') + '</span>';
         if (hasL) html += '<span class="ly">' + esc(t.text) + '</span>';
         html += '</span>';
       }
@@ -434,7 +456,7 @@
       html += '<li class="song' + (s.id === settings.selected ? ' sel' : '') + '" data-id="' + esc(s.id) + '">' +
         '<div class="txt"><div class="t">' + esc(s.title || 'Senza titolo') + '</div>' +
         (s.artist ? '<div class="a">' + esc(s.artist) + '</div>' : '') + '</div>' +
-        (s.key ? '<span class="badge">' + esc(transpose(s.key, s.transpose || 0)) + '</span>' : '') + '</li>';
+        (s.key ? '<span class="badge">' + esc(transpose(s.key, s.transpose || 0, s.acc)) + '</span>' : '') + '</li>';
     }
     if (!shown) html = '<li id="noResults">' + (songs.length ? 'Nessun risultato' : 'Nessuna canzone. Tocca + per aggiungerne una.') + '</li>';
     $('songs').innerHTML = html;
@@ -452,11 +474,12 @@
     if (!s) { $('trLabel').innerHTML = 'Tono'; return; }
     var tr = s.transpose || 0;
     $('title').innerHTML = esc(s.title || 'Senza titolo');
-    $('meta').innerHTML = esc(s.artist) + (s.key ? '<span class="key">Tonalità: ' + esc(transpose(s.key, tr)) + '</span>' : '');
+    $('meta').innerHTML = esc(s.artist) + (s.key ? '<span class="key">Tonalità: ' + esc(transpose(s.key, tr, s.acc)) + '</span>' : '');
     $('sheet').style.fontSize = settings.fontSize + 'px';
-    $('sheet').innerHTML = renderSheet(s.content, tr);
-    $('trLabel').innerHTML = tr === 0 ? 'Tono' : (tr > 0 ? '+' : '') + tr;
-    $('trLabel').disabled = tr === 0;
+    $('sheet').innerHTML = renderSheet(s.content, tr, s.acc);
+    $('trLabel').innerHTML = s.key && noteRoot(s.key) ? esc(transpose(s.key, tr, s.acc)) :
+      (tr === 0 ? 'Tono' : (tr > 0 ? '+' : '') + tr);
+    $('trLabel').disabled = false;
     updateSpeedLabel();
   }
   function select(id) {
@@ -471,6 +494,7 @@
     if (!s) return;
     s.transpose = d === 0 ? 0 : (s.transpose || 0) + d;
     if (s.transpose > 11 || s.transpose < -11) s.transpose = 0;
+    s.acc = null;
     saveSongs();
     var y = window.pageYOffset;
     renderSong();
@@ -487,6 +511,47 @@
     saveSettings();
     document.body.className = v ? '' : 'nolist';
     $('toggleList').innerHTML = v ? 'Nascondi elenco' : 'Elenco';
+  }
+
+  // ---------- Scelta diretta della tonalità ----------
+  var PICK_EN = ['C','C#','D','Eb','E','F','F#','G','Ab','A','Bb','B'];
+  var PICK_IT = ['Do','Do#','Re','Mib','Mi','Fa','Fa#','Sol','Lab','La','Sib','Si'];
+
+  function openKeyPicker() {
+    var s = current();
+    if (!s) return;
+    var r = s.key ? noteRoot(s.key) : null, html = '', i, names, suffix, now;
+    if (!r) {
+      $('keyTitle').innerHTML = 'Tonalità';
+      $('keyGrid').innerHTML = '<button data-reset="1" style="width:auto;padding:0 16px">Torna all\'originale</button>';
+      $('keyNote').innerHTML = 'Per scegliere la tonalità per nome, scrivi prima quella originale del brano in «Modifica».';
+    } else {
+      names = r.it ? PICK_IT : PICK_EN;
+      suffix = s.key.substring(r.len);
+      now = (r.v + (((s.transpose || 0) % 12) + 12)) % 12;
+      for (i = 0; i < 12; i++) {
+        html += '<button data-k="' + i + '" class="' + (i === now ? 'cur' : '') + (i === r.v ? ' orig' : '') + '">' +
+          esc(names[i] + suffix) + '</button>';
+      }
+      $('keyTitle').innerHTML = 'Scegli la tonalità';
+      $('keyGrid').innerHTML = html;
+      $('keyNote').innerHTML = 'Originale: ' + esc(s.key) + ' (bordo arancione). La scelta resta salvata per questo brano.';
+    }
+    $('keyPicker').className = 'open';
+  }
+  function pickKey(i) {
+    var s = current(), r = s && s.key ? noteRoot(s.key) : null;
+    if (!r) return;
+    var tr = ((i - r.v) % 12 + 12) % 12;
+    if (tr > 6) tr -= 12; // la strada più corta, su o giù
+    var name = (r.it ? PICK_IT : PICK_EN)[i];
+    s.transpose = tr;
+    s.acc = /b$/.test(name) ? 'b' : (name.indexOf('#') > 0 ? '#' : null);
+    saveSongs();
+    var y = window.pageYOffset;
+    renderSong();
+    renderList();
+    window.scrollTo(0, y);
   }
 
   // ---------- Scorrimento automatico ----------
@@ -621,12 +686,13 @@
       }
       if (found) {
         found.title = s.title; found.artist = s.artist || ''; found.key = s.key || '';
-        found.content = s.content || ''; found.transpose = s.transpose || 0;
+        found.content = s.content || ''; found.transpose = s.transpose || 0; found.acc = s.acc || null;
         found.speed = typeof s.speed === 'number' ? s.speed : DEFAULT_SPEED;
       } else {
         s = makeSong(s.title, s.artist || '', s.key || '', s.content || '');
         if (typeof list[i].transpose === 'number') s.transpose = list[i].transpose;
         if (typeof list[i].speed === 'number') s.speed = list[i].speed;
+        if (list[i].acc) s.acc = list[i].acc;
         songs.push(s);
         added++;
       }
@@ -649,7 +715,14 @@
   $('search').addEventListener('input', renderList, false);
   tap('trDown', function () { changeTranspose(-1); });
   tap('trUp', function () { changeTranspose(1); });
-  tap('trLabel', function () { changeTranspose(0); });
+  tap('trLabel', openKeyPicker);
+  $('keyPicker').addEventListener('click', function (e) {
+    var t = e.target;
+    if (t.getAttribute && t.getAttribute('data-k') !== null) pickKey(parseInt(t.getAttribute('data-k'), 10));
+    else if (t.getAttribute && t.getAttribute('data-reset')) changeTranspose(0);
+    else if (t !== this) return; // tocco dentro il riquadro ma non su un tasto
+    $('keyPicker').className = '';
+  }, false);
   tap('fontDown', function () { changeFont(-2); });
   tap('fontUp', function () { changeFont(2); });
   tap('toggleList', function () { setListVisible(!settings.showList); });
