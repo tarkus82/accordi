@@ -152,7 +152,7 @@
   #fArtist { -webkit-flex: 1.5; flex: 1.5; }
   #fKey { width: 100px; margin-right: 0 !important; }
   .help { font-size: 13px; color: #888; padding: 0 12px 8px; }
-  .cols { position: absolute; top: 150px; left: 0; right: 0; bottom: 0; border-top: 1px solid #e4ddcc; }
+  .cols { position: absolute; top: 168px; left: 0; right: 0; bottom: 0; border-top: 1px solid #e4ddcc; }
   #fContent {
     position: absolute; top: 0; left: 0; bottom: 0; width: 50%; border: 0; border-radius: 0;
     border-right: 1px solid #e4ddcc; padding: 14px; font-family: Menlo, Courier, monospace; font-size: 15px;
@@ -237,7 +237,7 @@
     <input id="fArtist" placeholder="Autore">
     <input id="fKey" placeholder="Tonalità" autocorrect="off" autocapitalize="off">
   </div>
-  <div class="help">Accordi tra [ ] subito prima della sillaba. Sezioni su una riga a parte tra { }. Esempio: {Ritornello} &mdash; Nel [Do]blu dipinto di [Re]blu</div>
+  <div class="help">Puoi incollare un testo con gli accordi su una riga sopra le parole (come su accordiespartiti.it), oppure scrivere gli accordi tra [ ] prima della sillaba: Nel [Do]blu dipinto di [Re]blu. Sezioni: una riga con Intro, Strofa, Rit.&hellip; oppure tra { }.</div>
   <div class="cols">
     <textarea id="fContent" autocorrect="off" spellcheck="false"></textarea>
     <div id="preview" class="sheet"></div>
@@ -311,7 +311,10 @@
     if (!r) return ch;
     var flat = acc ? acc === 'b' : r.flat;
     var names = r.it ? (flat ? IT_F : IT_S) : (flat ? EN_F : EN_S);
-    return names[(r.v + shift) % 12] + ch.substring(r.len);
+    var name = names[(r.v + shift) % 12];
+    var written = ch.substring(0, r.len);
+    if (r.it && written.length > 1 && written === written.toUpperCase()) name = name.toUpperCase(); // SOL#, non Sol#
+    return name + ch.substring(r.len);
   }
   function transpose(chord, n, acc) {
     var shift = ((n % 12) + 12) % 12;
@@ -352,31 +355,84 @@
     }
     return out;
   }
+  // Formato "accordi sopra il testo" (come su accordiespartiti.it): una riga di soli accordi,
+  // allineati con gli spazi, sopra la riga di parole.
+  var ROOT = '(?:DO|RE|MI|FA|SOL|LA|SI|Do|Re|Mi|Fa|Sol|La|Si|[A-G])(?:#|b|♯|♭)?';
+  var CHORD_RE = new RegExp('^' + ROOT + '(?:m|min|maj|M|dim|aug|sus|add|[0-9]|\\+|-|°|ø|\\(|\\)|#|b)*' +
+                            '(?:\\/(?:' + ROOT + '|[0-9]+[+-]?))*$');
+  var FILLER_RE = /^(?:\||\|\||x\d+|\d+x|-|\/|%|\(|\)|\.+|:)$/i;
+  var SECTION_RE = /^(intro|strofa|rit\.?|ritornello|inciso|pre-?rit\.?|bridge|ponte|special|finale|coda|outro|solo|chorus|verse|assolo)(\s*\d+)?\s*:?$/i;
+
+  function isChordLine(line) {
+    var toks = trim(line).split(/\s+/), chords = 0, i;
+    if (!toks[0] || line.indexOf('[') >= 0) return false;
+    for (i = 0; i < toks.length; i++) {
+      if (CHORD_RE.test(toks[i])) chords++;
+      else if (!FILLER_RE.test(toks[i])) return false;
+    }
+    return chords > 0;
+  }
+  function chordPositions(line) {
+    var out = [], re = /\S+/g, m;
+    while ((m = re.exec(line))) out.push({ chord: m[0], pos: m.index });
+    return out;
+  }
+  // Unisce una riga di accordi e la riga di testo sotto, in base alla colonna di ogni accordo.
+  function mergeColumns(chordLine, lyricLine) {
+    var ps = chordPositions(chordLine), out = [], k, end;
+    if (ps.length && ps[0].pos > 0 && lyricLine.substring(0, ps[0].pos)) {
+      out.push({ chord: null, text: lyricLine.substring(0, ps[0].pos) });
+    }
+    for (k = 0; k < ps.length; k++) {
+      end = k + 1 < ps.length ? ps[k + 1].pos : lyricLine.length;
+      out.push({ chord: ps[k].chord, text: lyricLine.substring(ps[k].pos, Math.max(end, ps[k].pos)) });
+    }
+    return out;
+  }
+  function renderLine(chunks, tr, acc) {
+    var toks = tokensOf(chunks), hasC = false, hasL = false, html = '', j, t, bare;
+    for (j = 0; j < toks.length; j++) {
+      if (toks[j].chord !== null) hasC = true;
+      if (trim(toks[j].text)) hasL = true;
+    }
+    html += '<div class="ln">';
+    for (j = 0; j < toks.length; j++) {
+      t = toks[j];
+      bare = t.chord !== null && (!hasL || !trim(t.text));
+      html += '<span class="tk' + (bare ? ' bare' : '') + '">';
+      if (hasC) html += '<span class="ch">' + (t.chord !== null ? esc(transpose(t.chord, tr, acc)) : '&nbsp;') + '</span>';
+      if (hasL) html += '<span class="ly">' + esc(t.text) + '</span>';
+      html += '</span>';
+    }
+    return html + '</div>';
+  }
+  function isSection(line) {
+    return (line.charAt(0) === '{' && line.charAt(line.length - 1) === '}') || SECTION_RE.test(line);
+  }
   function renderSheet(text, tr, acc) {
-    var lines = String(text).split(/\r?\n/), html = '', i, j, t, line, toks, hasC, hasL, bare;
+    var lines = String(text).replace(/\t/g, '    ').split(/\r?\n/), html = '', i, line, raw, next, ps, k;
     for (i = 0; i < lines.length; i++) {
-      line = trim(lines[i]);
+      raw = lines[i].replace(/\s+$/, '');
+      line = trim(raw);
       if (!line) { html += '<div class="gap"></div>'; continue; }
-      if (line.charAt(0) === '{' && line.charAt(line.length - 1) === '}') {
-        html += '<div class="sec">' + esc(trim(line.substring(1, line.length - 1))) + '</div>';
+      if (isSection(line)) {
+        if (line.charAt(0) === '{') line = trim(line.substring(1, line.length - 1));
+        html += '<div class="sec">' + esc(line.replace(/\s*:$/, '')) + '</div>';
         continue;
       }
-      toks = tokensOf(chunksOf(lines[i].replace(/\s+$/, '')));
-      hasC = false; hasL = false;
-      for (j = 0; j < toks.length; j++) {
-        if (toks[j].chord !== null) hasC = true;
-        if (trim(toks[j].text)) hasL = true;
+      if (isChordLine(raw)) {
+        next = i + 1 < lines.length ? lines[i + 1].replace(/\s+$/, '') : '';
+        if (trim(next) && !isChordLine(next) && !isSection(trim(next)) && next.indexOf('[') < 0) {
+          html += renderLine(mergeColumns(raw, next), tr, acc);
+          i++;
+        } else {
+          ps = chordPositions(raw);
+          for (k = 0; k < ps.length; k++) ps[k] = { chord: ps[k].chord, text: '' };
+          html += renderLine(ps, tr, acc);
+        }
+        continue;
       }
-      html += '<div class="ln">';
-      for (j = 0; j < toks.length; j++) {
-        t = toks[j];
-        bare = t.chord !== null && (!hasL || !trim(t.text));
-        html += '<span class="tk' + (bare ? ' bare' : '') + '">';
-        if (hasC) html += '<span class="ch">' + (t.chord !== null ? esc(transpose(t.chord, tr, acc)) : '&nbsp;') + '</span>';
-        if (hasL) html += '<span class="ly">' + esc(t.text) + '</span>';
-        html += '</span>';
-      }
-      html += '</div>';
+      html += renderLine(chunksOf(raw), tr, acc);
     }
     return html;
   }
