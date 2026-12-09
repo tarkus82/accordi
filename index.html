@@ -86,6 +86,13 @@
   .seg { display: -webkit-flex; display: flex; margin: 0 8px 8px 0; background: #f0ede6; border-radius: 9px; padding: 2px; }
   .seg button { -webkit-flex: 1; flex: 1; height: 32px; font-size: 14px; color: #555; border-radius: 7px; padding: 0 4px; }
   .seg button.on { background: #fff; color: #c2410c; font-weight: bold; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  .sbox { position: relative; margin-right: 8px; }
+  .sbox .clr {
+    position: absolute; top: 7px; right: 6px; width: 24px; height: 24px; min-width: 24px; padding: 0;
+    border-radius: 12px; background: #b9b2a5; color: #fff; font-size: 18px; line-height: 22px; font-weight: bold;
+  }
+  input[type=search]::-webkit-search-cancel-button { -webkit-appearance: none; display: none; }
+  #siteSearch, #search { padding-right: 36px !important; }
   #siteSearch, #search { width: 100%; height: 38px; border: 0; background: #f0ede6; padding: 0 12px; font-size: 16px; }
   .lst {
     position: absolute; top: 150px; left: 0; right: 0; bottom: 0;
@@ -243,8 +250,14 @@
       <button id="tabMine" class="on">Repertorio</button>
       <button id="tabSite">Cerca sul sito</button>
     </div>
-    <input id="search" type="search" placeholder="Cerca titolo, autore, testo" autocorrect="off" autocapitalize="off">
-    <input id="siteSearch" type="search" placeholder="Titolo o artista su accordiespartiti.it" autocorrect="off" autocapitalize="off" style="display:none">
+    <div class="sbox" id="searchBox">
+      <input id="search" type="search" placeholder="Cerca titolo, autore, testo" autocorrect="off" autocapitalize="off">
+      <button class="clr" id="searchClr" title="Cancella" style="display:none">&times;</button>
+    </div>
+    <div class="sbox" id="siteSearchBox" style="display:none">
+      <input id="siteSearch" type="search" placeholder="Titolo o artista su accordiespartiti.it" autocorrect="off" autocapitalize="off">
+      <button class="clr" id="siteSearchClr" title="Cancella" style="display:none">&times;</button>
+    </div>
   </div>
   <ul id="songs" class="lst"></ul>
   <ul id="siteResults" class="lst" style="display:none"></ul>
@@ -1014,8 +1027,8 @@
     siteTab = site;
     $('tabMine').className = site ? '' : 'on';
     $('tabSite').className = site ? 'on' : '';
-    $('search').style.display = $('songs').style.display = site ? 'none' : '';
-    $('siteSearch').style.display = $('siteResults').style.display = site ? '' : 'none';
+    $('searchBox').style.display = $('songs').style.display = site ? 'none' : '';
+    $('siteSearchBox').style.display = $('siteResults').style.display = site ? '' : 'none';
     if (site && !$('siteResults').innerHTML) siteInfo('Scrivi il titolo di una canzone o il nome di un artista. Tocca + per aggiungerla al repertorio.');
   }
 
@@ -1068,7 +1081,27 @@
     while (el && el !== this && !(el.getAttribute && el.getAttribute('data-id'))) el = el.parentNode;
     if (el && el !== this) select(el.getAttribute('data-id'));
   }, false);
-  $('search').addEventListener('input', renderList, false);
+  // La x dentro i campi di ricerca: compare quando c'è del testo e lo cancella.
+  function updateClear() {
+    $('searchClr').style.display = $('search').value ? '' : 'none';
+    $('siteSearchClr').style.display = $('siteSearch').value ? '' : 'none';
+  }
+  $('search').addEventListener('input', function () { updateClear(); renderList(); }, false);
+  $('siteSearch').addEventListener('input', updateClear, false);
+  tap('searchClr', function () {
+    $('search').value = '';
+    updateClear();
+    renderList();
+    $('search').focus();
+  });
+  tap('siteSearchClr', function () {
+    clearTimeout(siteTimer);
+    siteSeq++; // ignora le ricerche ancora in corso
+    $('siteSearch').value = '';
+    updateClear();
+    siteInfo('Scrivi il titolo di una canzone o il nome di un artista. Tocca + per aggiungerla al repertorio.');
+    $('siteSearch').focus();
+  });
   tap('trDown', function () { changeTranspose(-1); });
   tap('trUp', function () { changeTranspose(1); });
   tap('trLabel', openKeyPicker);
