@@ -151,7 +151,18 @@
   .sheet .piece:first-child { border-top: 0; margin-top: 0; padding-top: 0; }
   .singersRow { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; padding: 0 10px 8px; }
   .singersRow input { -webkit-flex: 1; flex: 1; min-width: 0; height: 40px; border: 1px solid #ddd; background: #fff; padding: 0 10px; font-size: 17px; }
-  .chips { white-space: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; margin-left: 8px; max-width: 60%; }
+  .chips { -webkit-flex: 1; flex: 1; min-width: 0; white-space: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; height: 40px; padding-top: 4px; }
+  .slabel { font-size: 15px; color: #8a8072; margin-right: 10px; }
+  .chip.add { border-style: dashed; }
+  #singerMgr .addrow { display: -webkit-flex; display: flex; padding: 12px; }
+  #singerMgr .addrow input { -webkit-flex: 1; flex: 1; height: 44px; border: 1px solid #ddd; background: #fff; padding: 0 12px; font-size: 18px; margin-right: 8px; }
+  #singerMgr .addrow button { background: #c2410c; color: #fff; font-weight: bold; padding: 0 18px; }
+  #sList { position: absolute; top: 124px; left: 0; right: 0; bottom: 0; overflow-y: scroll; -webkit-overflow-scrolling: touch;
+    list-style: none; margin: 0; padding: 0 0 40px; border-top: 1px solid #e4ddcc; }
+  #sList li { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; padding: 8px 12px 8px 20px; border-bottom: 1px solid #f0ede6; }
+  #sList .n { -webkit-flex: 1; flex: 1; font-size: 19px; }
+  #sList .c { color: #999; font-size: 14px; margin-right: 12px; }
+  #sList .del { width: 30px; height: 30px; min-width: 30px; padding: 0; border-radius: 15px; margin-left: 8px; background: #d32f2f; color: #fff; font-size: 22px; line-height: 28px; font-weight: bold; }
   .chip { height: 32px; min-width: 0; font-size: 14px; border: 1px solid #e8b89c; border-radius: 16px; padding: 0 12px; margin-right: 4px; }
   .chip.on { background: #c2410c; color: #fff; }
   .nochip { color: #aaa; font-size: 13px; white-space: normal; }
@@ -298,6 +309,10 @@
   body.dark .singersRow input, body.dark #mSearch { background: #1f1f1f; color: #e8e2d6; border-color: #333; }
   body.dark #mSearch { background: #2a2a2a; }
   body.dark .chip { border-color: #6b3a1f; }
+  body.dark #singerMgr .addrow input { background: #1f1f1f; color: #e8e2d6; border-color: #333; }
+  body.dark #singerMgr .addrow button, body.dark #sList .del { color: #fff; }
+  body.dark #sList { border-top-color: #2c2c2c; }
+  body.dark #sList li { border-bottom-color: #262626; }
   body.dark .chip.on { background: #c2410c; color: #fff; }
   body.dark #addBox { background: #1f1f1f; border-color: #333; }
   body.dark #medley .cols3, body.dark .mcol { border-color: #2c2c2c; }
@@ -389,7 +404,8 @@
     <input id="fKey" placeholder="Tonalità" autocorrect="off" autocapitalize="off">
   </div>
   <div class="singersRow">
-    <input id="fSingers" placeholder="Cantanti (es. Serena, Francesco)" autocorrect="off">
+    <span class="slabel">Cantanti</span>
+    <input id="fSingers" type="hidden">
     <div class="chips" id="fChips"></div>
   </div>
   <div class="help" id="edHelp">Puoi incollare un testo con gli accordi su una riga sopra le parole (come su accordiespartiti.it), oppure scrivere gli accordi tra [ ] prima della sillaba: Nel [Do]blu dipinto di [Re]blu. Sezioni: una riga con Intro, Strofa, Rit.&hellip; oppure tra { }.</div>
@@ -416,7 +432,8 @@
     <input id="mTitle" placeholder="Nome del medley (es. Medley Baglioni)" style="-webkit-flex:1;flex:1;margin-right:0">
   </div>
   <div class="singersRow">
-    <input id="mSingers" placeholder="Cantanti (es. Serena, Francesco)" autocorrect="off">
+    <span class="slabel">Cantanti</span>
+    <input id="mSingers" type="hidden">
     <div class="chips" id="mChips"></div>
   </div>
   <div class="cols3">
@@ -428,6 +445,19 @@
     <div class="mcol" id="mColB"><h5>2. Tocca i pezzi</h5><div id="mBlocks"></div></div>
     <div class="mcol" id="mColC"><h5>3. Il medley, in ordine</h5><ul class="mlist" id="mPieces"></ul></div>
   </div>
+</div>
+
+<div id="singerMgr" class="overlay">
+  <div class="bar">
+    <button id="sClose">Chiudi</button>
+    <h3>Cantanti</h3>
+    <span style="width:80px"></span>
+  </div>
+  <div class="addrow">
+    <input id="sNew" placeholder="Nome del cantante (es. Serena)" autocorrect="off">
+    <button id="sAdd">Aggiungi</button>
+  </div>
+  <ul id="sList"></ul>
 </div>
 
 <div id="backup" class="overlay">
@@ -726,17 +756,101 @@
     }
     return out;
   }
-  function allSingers() {
-    var map = {}, out = [], i, j, n, k;
+  // Archivio dei cantanti, salvato a parte: si scelgono da qui, senza riscriverli.
+  var singerList = [];
+  function loadSingerList() {
+    try { singerList = JSON.parse(localStorage.getItem('accordi.singerList') || '[]') || []; } catch (e) { singerList = []; }
+    syncSingerList();
+  }
+  function saveSingerList() {
+    singerList.sort(function (a, b) { var x = fold(a), y = fold(b); return x < y ? -1 : x > y ? 1 : 0; });
+    try { localStorage.setItem('accordi.singerList', JSON.stringify(singerList)); } catch (e) {}
+  }
+  function singerIndex(name) {
+    for (var i = 0; i < singerList.length; i++) if (fold(singerList[i]) === fold(name)) return i;
+    return -1;
+  }
+  // Mette nell'archivio i cantanti già scritti nelle canzoni (per esempio da un backup).
+  function syncSingerList() {
+    var changed = false, i, j, n;
     for (i = 0; i < songs.length; i++) {
       n = singersOf(songs[i]);
-      for (j = 0; j < n.length; j++) {
-        k = fold(n[j]);
-        if (!map[k]) { map[k] = { name: n[j], count: 0 }; out.push(map[k]); }
-        map[k].count++;
-      }
+      for (j = 0; j < n.length; j++) if (singerIndex(n[j]) < 0) { singerList.push(n[j]); changed = true; }
     }
-    return out.sort(function (a, b) { var x = fold(a.name), y = fold(b.name); return x < y ? -1 : x > y ? 1 : 0; });
+    if (changed) saveSingerList();
+  }
+  function allSingers() {
+    var out = [], i, j;
+    for (i = 0; i < singerList.length; i++) {
+      var c = 0;
+      for (j = 0; j < songs.length; j++) if (hasSinger(songs[j], singerList[i])) c++;
+      out.push({ name: singerList[i], count: c });
+    }
+    return out;
+  }
+  function addSinger(name) {
+    name = trim(name);
+    if (!name) return null;
+    var i = singerIndex(name);
+    if (i >= 0) return singerList[i];
+    singerList.push(name);
+    saveSingerList();
+    return name;
+  }
+  function renameSinger(oldName, newName) {
+    newName = trim(newName);
+    if (!newName || newName === oldName) return;
+    var other = singerIndex(newName);
+    if (other >= 0 && fold(singerList[other]) !== fold(oldName)) {
+      if (!confirm('«' + singerList[other] + '» esiste già. Unire i due cantanti?')) return;
+      newName = singerList[other];
+    }
+    for (var i = 0; i < songs.length; i++) {
+      var n = singersOf(songs[i]), out = [], seen = {};
+      if (!n.length) continue;
+      for (var j = 0; j < n.length; j++) {
+        var v = fold(n[j]) === fold(oldName) ? newName : n[j];
+        if (!seen[fold(v)]) { seen[fold(v)] = true; out.push(v); }
+      }
+      songs[i].singers = out;
+    }
+    singerList.splice(singerIndex(oldName), 1);
+    if (singerIndex(newName) < 0) singerList.push(newName);
+    if (settings.folder && fold(settings.folder) === fold(oldName)) { settings.folder = newName; saveSettings(); }
+    saveSongs(); saveSingerList();
+  }
+  function deleteSinger(name) {
+    var c = 0, i;
+    for (i = 0; i < songs.length; i++) if (hasSinger(songs[i], name)) c++;
+    if (!confirm('Eliminare «' + name + '»?' + (c ? ' Verrà tolto da ' + c + (c === 1 ? ' canzone' : ' canzoni') + ' (le canzoni restano).' : ''))) return;
+    for (i = 0; i < songs.length; i++) {
+      if (!hasSinger(songs[i], name)) continue;
+      songs[i].singers = songs[i].singers.filter(function (x) { return fold(x) !== fold(name); });
+    }
+    singerList.splice(singerIndex(name), 1);
+    if (settings.folder && fold(settings.folder) === fold(name)) { settings.folder = null; saveSettings(); }
+    saveSongs(); saveSingerList();
+  }
+  function openSingerMgr() {
+    stopScroll();
+    $('sNew').value = '';
+    renderSingerMgr();
+    $('singerMgr').className = 'overlay open';
+  }
+  function closeSingerMgr() {
+    $('singerMgr').className = 'overlay';
+    document.activeElement && document.activeElement.blur && document.activeElement.blur();
+    renderList();
+    renderSong();
+  }
+  function renderSingerMgr() {
+    var all = allSingers(), html = '';
+    for (var i = 0; i < all.length; i++) {
+      html += '<li><span class="n">' + esc(all[i].name) + '</span><span class="c">' + all[i].count + (all[i].count === 1 ? ' canzone' : ' canzoni') + '</span>' +
+        '<button data-ren="' + esc(all[i].name) + '">Rinomina</button>' +
+        '<button class="del" data-sdel="' + esc(all[i].name) + '">&minus;</button></li>';
+    }
+    $('sList').innerHTML = html || '<li class="info" style="color:#999">Aggiungi i cantanti del gruppo: poi li sceglierai nelle canzoni con un tocco.</li>';
   }
   function hasSinger(s, name) {
     var n = singersOf(s), f = fold(name);
@@ -756,7 +870,8 @@
       for (j = 0; j < cur.length; j++) if (fold(cur[j]) === fold(all[i].name)) on = true;
       html += '<button class="chip' + (on ? ' on' : '') + '" data-chip="' + esc(all[i].name) + '">' + esc(all[i].name) + '</button>';
     }
-    $(boxId).innerHTML = html || '<span class="nochip">I nomi che scrivi compariranno qui come scorciatoie.</span>';
+    html += '<button class="chip add" data-newsinger="1">+ Nuovo</button>';
+    $(boxId).innerHTML = html;
   }
   function toggleChip(inputId, boxId, name) {
     var cur = parseSingers($(inputId).value), f = fold(name), found = -1, i;
@@ -810,10 +925,11 @@
         if (songs[i].type === 'medley') med++;
         if (!singersOf(songs[i]).length) none++;
       }
+      html += '<li class="newmed" data-mgr="1">&#9881;&#65038; Gestisci cantanti</li>';
       html += folderRow(MEDLEY, '&#127926;', med);
       for (i = 0; i < all.length; i++) html += folderRow(all[i].name, '&#127908;', all[i].count);
       if (none) html += folderRow(NOSINGER, '&#128193;', none);
-      if (!all.length) html += '<li class="info">Scrivi i cantanti di ogni canzone (tocca la canzone e poi &laquo;Modifica&raquo;): qui compariranno le loro cartelle.</li>';
+      if (!all.length) html += '<li class="info">Tocca &laquo;Gestisci cantanti&raquo; per creare i cantanti del gruppo, poi assegnali alle canzoni da &laquo;Modifica&raquo;.</li>';
       $('songs').innerHTML = html;
       return;
     }
@@ -982,6 +1098,7 @@
     s.content = medleyContent(med.pieces);
     s.updated = Date.now();
     saveSongs();
+    syncSingerList();
     closeMedley();
     select(s.id);
   }
@@ -1280,6 +1397,7 @@
       s = upsertSong(d);
       if (!s) return;
     }
+    syncSingerList();
     closeEditor();
     select(s.id);
   }
@@ -1535,7 +1653,7 @@
   // ---------- Backup ----------
   function openBackup() {
     stopScroll();
-    $('backupText').value = JSON.stringify({ app: 'Accordi', saved: new Date().toISOString(), songs: songs }, null, 1);
+    $('backupText').value = JSON.stringify({ app: 'Accordi', saved: new Date().toISOString(), singers: singerList, songs: songs }, null, 1);
     $('backup').className = 'overlay open';
   }
   function importBackup() {
@@ -1570,6 +1688,8 @@
         added++;
       }
     }
+    if (data.singers && data.singers.length) for (i = 0; i < data.singers.length; i++) addSinger(data.singers[i]);
+    syncSingerList();
     saveSongs();
     renderList();
     renderSong();
@@ -1585,9 +1705,11 @@
     if (el.getAttribute && el.getAttribute('data-del')) { removeSong(el.getAttribute('data-del')); return; }
     if (el.getAttribute && el.getAttribute('data-sort')) { setSort(el.getAttribute('data-sort')); return; }
     var fe = el;
-    while (fe && fe !== this && !(fe.hasAttribute && (fe.hasAttribute('data-folder') || fe.hasAttribute('data-newmed')))) fe = fe.parentNode;
+    while (fe && fe !== this && !(fe.hasAttribute && (fe.hasAttribute('data-folder') || fe.hasAttribute('data-newmed') || fe.hasAttribute('data-mgr')))) fe = fe.parentNode;
     if (fe && fe !== this) {
-      if (fe.hasAttribute('data-newmed')) openMedley(null); else setFolder(fe.getAttribute('data-folder'));
+      if (fe.hasAttribute('data-mgr')) openSingerMgr();
+      else if (fe.hasAttribute('data-newmed')) openMedley(null);
+      else setFolder(fe.getAttribute('data-folder'));
       return;
     }
     if (handleOf(el)) return;
@@ -1659,12 +1781,39 @@
   $('addMenu').addEventListener('click', function (e) { if (e.target === this) closeAddMenu(); }, false);
   function chipClicks(inputId, boxId) {
     $(boxId).addEventListener('click', function (e) {
-      if (e.target.getAttribute && e.target.getAttribute('data-chip')) toggleChip(inputId, boxId, e.target.getAttribute('data-chip'));
+      var t = e.target;
+      if (!t.getAttribute) return;
+      if (t.getAttribute('data-chip')) toggleChip(inputId, boxId, t.getAttribute('data-chip'));
+      else if (t.getAttribute('data-newsinger')) {
+        var n = addSinger(prompt('Nome del nuovo cantante:') || '');
+        if (n) { $(inputId).value = parseSingers($(inputId).value).concat([n]).join(', '); renderChips(inputId, boxId); }
+      }
     }, false);
-    $(inputId).addEventListener('input', function () { renderChips(inputId, boxId); }, false);
   }
   chipClicks('fSingers', 'fChips');
   chipClicks('mSingers', 'mChips');
+  tap('sClose', closeSingerMgr);
+  function addFromMgr() {
+    var n = trim($('sNew').value);
+    if (!n) return;
+    if (singerIndex(n) >= 0) { alert('«' + n + '» c’è già.'); return; }
+    addSinger(n);
+    $('sNew').value = '';
+    renderSingerMgr();
+  }
+  tap('sAdd', addFromMgr);
+  $('sNew').addEventListener('keydown', function (e) { if (e.keyCode === 13) addFromMgr(); }, false);
+  $('sList').addEventListener('click', function (e) {
+    var t = e.target;
+    if (!t.getAttribute) return;
+    if (t.getAttribute('data-ren')) {
+      var old = t.getAttribute('data-ren'), n = prompt('Nuovo nome per «' + old + '»:', old);
+      if (n !== null) { renameSinger(old, n); renderSingerMgr(); }
+    } else if (t.getAttribute('data-sdel')) {
+      deleteSinger(t.getAttribute('data-sdel'));
+      renderSingerMgr();
+    }
+  }, false);
   tap('mCancel', closeMedley);
   tap('mSave', saveMedley);
   $('mSearch').addEventListener('input', renderMedSongs, false);
@@ -1755,6 +1904,7 @@
 
   load();
   if (settings.selected && !current()) settings.selected = null;
+  loadSingerList();
   applyTheme();
   setListVisible(settings.showList !== false);
   renderList();
