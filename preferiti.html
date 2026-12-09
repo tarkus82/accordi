@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Accordi - pulsante per i Preferiti</title>
+<style>
+  body { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; background: #fbf8f1; color: #222; margin: 0; padding: 30px; font-size: 18px; line-height: 1.45; }
+  .wrap { max-width: 680px; margin: 0 auto; }
+  h1 { font-family: Georgia, serif; font-size: 32px; margin: 0 0 6px; }
+  .sub { color: #777; margin-bottom: 28px; }
+  ol { padding-left: 24px; } li { margin-bottom: 14px; }
+  b.k { background: #fff; border: 1px solid #ddd; border-radius: 6px; padding: 1px 6px; font-weight: normal; white-space: nowrap; }
+  button { font: inherit; font-weight: bold; background: #c2410c; color: #fff; border: 0; border-radius: 10px; padding: 14px 22px; -webkit-appearance: none; }
+  textarea { width: 100%; height: 90px; margin-top: 12px; font: 12px Menlo, monospace; border: 1px solid #ddd; border-radius: 8px; padding: 8px; -webkit-appearance: none; }
+  .box { background: #fff; border: 1px solid #e4ddcc; border-radius: 12px; padding: 18px 22px; margin: 20px 0; }
+  #msg { color: #2e7d32; font-weight: bold; margin-left: 12px; }
+</style>
+</head>
+<body><div class="wrap">
+<h1>Pulsante &laquo;&rarr; Accordi&raquo;</h1>
+<div class="sub">Da mettere nei Preferiti di Safari sull'iPad. Si fa una volta sola.</div>
+
+<div class="box">
+  <b>1. Copia il codice del pulsante</b><br>
+  <button id="copy">Copia il codice</button><span id="msg"></span>
+  <textarea id="code" readonly>javascript:(function(){var p=document.querySelector(&#x27;pre&#x27;);if(!p||location.hostname.indexOf(&#x27;accordiespartiti&#x27;)&lt;0){alert(&#x27;Apri prima la pagina di una canzone su accordiespartiti.it&#x27;);return;}function tx(s){var e=document.querySelector(s);return e?e.textContent.replace(/\s+/g,&#x27; &#x27;).replace(/^ | $/g,&#x27;&#x27;):&#x27;&#x27;;}var k=document.querySelector(&#x27;.chiave&#x27;),t=tx(&#x27;\x23post-title&#x27;)||tx(&#x27;h1&#x27;),a=tx(&#x27;\x23category-name&#x27;);var c=(p.textContent||&#x27;&#x27;).replace(/\u00a0/g,&#x27; &#x27;).replace(/^\s*\n/,&#x27;&#x27;).replace(/\s+$/,&#x27;&#x27;);var out=&#x27;\x23ACCORDI\nTitolo: &#x27;+t+&#x27;\nAutore: &#x27;+a+&#x27;\nTonalit\u00e0: &#x27;+(k&amp;&amp;k.getAttribute(&#x27;name&#x27;)||&#x27;&#x27;)+&#x27;\n---\n&#x27;+c;var d=document.createElement(&#x27;div&#x27;);d.style.cssText=&#x27;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.6);z-index:2147483647;display:flex;align-items:center;justify-content:center;font:18px Helvetica,Arial,sans-serif&#x27;;d.innerHTML=&#x27;&lt;div style=&quot;background:rgb(255,255,255);border-radius:14px;padding:24px;width:360px;text-align:center;color:rgb(34,34,34)&quot;&gt;&lt;div style=&quot;font-weight:bold;font-size:22px&quot;&gt;&lt;/div&gt;&lt;div style=&quot;color:rgb(119,119,119);margin:4px 0 18px&quot;&gt;&lt;/div&gt;&lt;button style=&quot;font:inherit;font-weight:bold;background:rgb(194,65,12);color:rgb(255,255,255);border:0;border-radius:10px;padding:14px;width:312px&quot;&gt;Copia per Accordi&lt;/button&gt;&lt;div style=&quot;margin-top:16px;color:rgb(136,136,136);font-size:16px;padding:6px&quot;&gt;Chiudi&lt;/div&gt;&lt;/div&gt;&#x27;;var box=d.firstChild;box.childNodes[0].textContent=t||&#x27;Senza titolo&#x27;;box.childNodes[1].textContent=a+(k?&#x27; \u00b7 &#x27;+k.getAttribute(&#x27;name&#x27;):&#x27;&#x27;);d.onclick=function(e){if(e.target===d||e.target===box.childNodes[3])d.parentNode.removeChild(d);};box.childNodes[2].onclick=function(){var ta=document.createElement(&#x27;textarea&#x27;);ta.value=out;ta.style.cssText=&#x27;position:fixed;top:0;left:0;opacity:0;font-size:16px&#x27;;document.body.appendChild(ta);ta.focus();ta.setSelectionRange(0,out.length);var ok=false;try{ok=document.execCommand(&#x27;copy&#x27;);}catch(x){}document.body.removeChild(ta);if(!ok&amp;&amp;navigator.clipboard){navigator.clipboard.writeText(out);ok=true;}box.childNodes[2].textContent=ok?&#x27;Copiata!&#x27;:&#x27;Non riesco a copiare&#x27;;box.childNodes[1].textContent=ok?&#x27;Ora apri Accordi e tocca \u00abIncolla\u00bb&#x27;:&#x27;Copia il testo a mano&#x27;;};document.body.appendChild(d);})();</textarea>
+</div>
+
+<div class="box">
+  <b>2. Crea il preferito</b>
+  <ol>
+    <li>Tocca <b class="k">Condividi</b> (il quadrato con la freccia in su) e poi <b class="k">Aggiungi segnalibro</b>.</li>
+    <li>Cambia il nome in <b>&rarr; Accordi</b>, controlla che la posizione sia <b class="k">Preferiti</b> e tocca <b class="k">Salva</b>.</li>
+    <li>Tocca l'icona dei <b class="k">Segnalibri</b> (il libro aperto), apri <b class="k">Preferiti</b> e tocca <b class="k">Modifica</b> in basso.</li>
+    <li>Tocca <b>&rarr; Accordi</b>. Nel secondo campo (l'indirizzo) cancella tutto, tieni premuto e scegli <b class="k">Incolla</b>. Poi <b class="k">Fine</b>.</li>
+  </ol>
+  Consiglio: in <b class="k">Impostazioni &rsaquo; Safari</b> attiva <b class="k">Mostra barra Preferiti</b>, cos&igrave; il pulsante &egrave; sempre visibile sotto l'indirizzo.
+</div>
+
+<div class="box">
+  <b>3. Come si usa</b>
+  <ol>
+    <li>Su accordiespartiti.it apri la pagina di una canzone.</li>
+    <li>Tocca <b>&rarr; Accordi</b> nella barra Preferiti (oppure tocca la barra dell'indirizzo e sceglilo tra i Preferiti).</li>
+    <li>Tocca <b class="k">Copia per Accordi</b>.</li>
+    <li>Apri l'app <b>Accordi</b>, tocca <b class="k">Incolla</b> in alto nell'elenco e poi il fumetto <b class="k">Incolla</b> che compare.</li>
+    <li>Controlla l'anteprima e tocca <b class="k">Salva</b>.</li>
+  </ol>
+  Non usare il traspositore del sito prima di copiare: la tonalit&agrave; la scegli poi nell'app.
+</div>
+</div>
+<script>
+document.getElementById('copy').onclick = function () {
+  var t = document.getElementById('code');
+  t.removeAttribute('readonly'); t.focus(); t.setSelectionRange(0, t.value.length);
+  var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
+  t.setAttribute('readonly', ''); t.blur();
+  document.getElementById('msg').innerHTML = ok ? 'Copiato!' : 'Seleziona il testo qui sotto e copialo a mano';
+};
+</script>
+</body></html>

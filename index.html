@@ -129,6 +129,8 @@
   /* iPad in verticale: elenco più stretto */
   @media (max-width: 800px) {
     #list { width: 250px; }
+    #listHead h2 { font-size: 0; }
+    #listHead button { padding: 0 6px; }
     #topbar { right: 250px; padding-left: 2px; }
     #topbar .grp { margin-right: 2px; }
     #topbar button { padding: 0 6px; }
@@ -151,6 +153,7 @@
   #fTitle { -webkit-flex: 2; flex: 2; font-weight: bold; }
   #fArtist { -webkit-flex: 1.5; flex: 1.5; }
   #fKey { width: 100px; margin-right: 0 !important; }
+  .help.hint { color: #fff; background: #c2410c; padding: 8px 12px; margin: 0 10px 8px; border-radius: 8px; font-size: 15px; }
   .help { font-size: 13px; color: #888; padding: 0 12px 8px; }
   .cols { position: absolute; top: 168px; left: 0; right: 0; bottom: 0; border-top: 1px solid #e4ddcc; }
   #fContent {
@@ -218,6 +221,7 @@
     <div class="row">
       <h2>Repertorio</h2>
       <button id="backupBtn" style="font-size:15px">Backup</button>
+      <button id="pasteBtn" style="font-size:15px;font-weight:bold" title="Incolla una canzone copiata dal sito">Incolla</button>
       <button id="addBtn" class="big" title="Nuova canzone">+</button>
     </div>
     <input id="search" type="search" placeholder="Cerca titolo, autore, testo" autocorrect="off" autocapitalize="off">
@@ -237,7 +241,7 @@
     <input id="fArtist" placeholder="Autore">
     <input id="fKey" placeholder="Tonalità" autocorrect="off" autocapitalize="off">
   </div>
-  <div class="help">Puoi incollare un testo con gli accordi su una riga sopra le parole (come su accordiespartiti.it), oppure scrivere gli accordi tra [ ] prima della sillaba: Nel [Do]blu dipinto di [Re]blu. Sezioni: una riga con Intro, Strofa, Rit.&hellip; oppure tra { }.</div>
+  <div class="help" id="edHelp">Puoi incollare un testo con gli accordi su una riga sopra le parole (come su accordiespartiti.it), oppure scrivere gli accordi tra [ ] prima della sillaba: Nel [Do]blu dipinto di [Re]blu. Sezioni: una riga con Intro, Strofa, Rit.&hellip; oppure tra { }.</div>
   <div class="cols">
     <textarea id="fContent" autocorrect="off" spellcheck="false"></textarea>
     <div id="preview" class="sheet"></div>
@@ -682,6 +686,7 @@
   function openEditor(song) {
     stopScroll();
     editingId = song ? song.id : null;
+    setEditorHint(null);
     $('edHeading').innerHTML = song ? 'Modifica' : 'Nuova canzone';
     $('edDelete').style.display = song ? '' : 'none';
     $('fTitle').value = song ? song.title : '';
@@ -701,6 +706,23 @@
     var title = trim($('fTitle').value);
     if (!title) { alert('Scrivi il titolo della canzone.'); return; }
     var s = editingId ? findSong(editingId) : null;
+    if (!s) {
+      for (var i = 0; i < songs.length; i++) {
+        if (fold(songs[i].title) === fold(title) && fold(songs[i].artist) === fold(trim($('fArtist').value))) {
+          if (!confirm('\u00abTitle\u00bb c\u2019\u00e8 gi\u00e0. Vuoi sostituirla con questa versione?'.replace('Title', title))) return;
+          s = songs[i];
+          // Tiene la tonalità che avevi scelto, anche se cambia quella originale.
+          var oldR = s.key ? noteRoot(s.key) : null, newR = noteRoot(trim($('fKey').value) || ' ');
+          if (oldR && newR) {
+            var tr = (((oldR.v + (s.transpose || 0) - newR.v) % 12) + 12) % 12;
+            s.transpose = tr > 6 ? tr - 12 : tr;
+          } else if (!oldR || !newR) {
+            s.transpose = 0; s.acc = null;
+          }
+          break;
+        }
+      }
+    }
     if (!s) { s = makeSong('', '', '', ''); songs.push(s); }
     s.title = title;
     s.artist = trim($('fArtist').value);
@@ -718,6 +740,66 @@
     saveSongs();
     closeEditor();
     select(null);
+  }
+
+  // ---------- Canzone copiata dal sito (pulsante nei Preferiti) ----------
+  var HELP_TEXT = null;
+
+  // Il preferito copia: #ACCORDI / Titolo: / Autore: / Tonalità: / --- / accordi e testo.
+  function parseImport(text) {
+    text = String(text || '').replace(/\r\n?/g, '\n');
+    if (!/^\s*#ACCORDI\s*\n/.test(text)) return null;
+    var sep = text.indexOf('\n---\n');
+    if (sep < 0) return null;
+    var head = text.substring(0, sep).split('\n'), out = { title: '', artist: '', key: '', content: text.substring(sep + 5) };
+    for (var i = 0; i < head.length; i++) {
+      var m = /^\s*(Titolo|Autore|Tonalit\u00e0)\s*:\s*(.*)$/.exec(head[i]);
+      if (!m) continue;
+      if (m[1] === 'Titolo') out.title = trim(m[2]);
+      else if (m[1] === 'Autore') out.artist = trim(m[2]);
+      else out.key = trim(m[2]);
+    }
+    return out;
+  }
+  function looksLikeSheet(text) {
+    var lines = String(text || '').split(/\r?\n/);
+    for (var i = 0; i < lines.length; i++) if (isChordLine(lines[i]) || /\[[^\]\s]{1,12}\]/.test(lines[i])) return true;
+    return false;
+  }
+  function fillFromImport(text) {
+    var d = parseImport(text);
+    if (d) {
+      $('fTitle').value = d.title;
+      $('fArtist').value = d.artist;
+      $('fKey').value = d.key;
+      $('fContent').value = d.content;
+    } else if (looksLikeSheet(text)) {
+      $('fContent').value = String(text).replace(/\s+$/, '');
+    } else {
+      return false;
+    }
+    setEditorHint(null);
+    updatePreview();
+    return true;
+  }
+  function setEditorHint(msg) {
+    if (HELP_TEXT === null) HELP_TEXT = $('edHelp').innerHTML;
+    $('edHelp').innerHTML = msg || HELP_TEXT;
+    $('edHelp').className = msg ? 'help hint' : 'help';
+  }
+  function pasteFromSite() {
+    openEditor(null);
+    $('fContent').value = '';
+    updatePreview();
+    var manual = function () {
+      setEditorHint('Tocca il riquadro grande qui sotto, tieni premuto e scegli \u00abIncolla\u00bb.');
+    };
+    if (navigator.clipboard && navigator.clipboard.readText) {
+      // Deve partire subito dal tocco: iOS chiede conferma con il fumetto "Incolla".
+      navigator.clipboard.readText().then(function (t) { if (!fillFromImport(t)) manual(); }, manual);
+    } else {
+      manual();
+    }
   }
 
   // ---------- Backup ----------
@@ -791,10 +873,12 @@
   tap('edSave', saveEditor);
   tap('edDelete', deleteSong);
   $('fContent').addEventListener('input', function () {
+    if (/^\s*#ACCORDI/.test(this.value) && fillFromImport(this.value)) return;
     clearTimeout(previewTimer);
     previewTimer = setTimeout(updatePreview, 300); // l'iPad 2 è lento: aggiorna l'anteprima a pause
   }, false);
   tap('backupBtn', openBackup);
+  tap('pasteBtn', pasteFromSite);
   tap('bkClose', function () { $('backup').className = 'overlay'; });
   tap('bkSelect', function () { var t = $('backupText'); t.focus(); t.setSelectionRange(0, t.value.length); });
   tap('bkMail', function () {
@@ -817,7 +901,7 @@
   }
 
   // Funzioni esposte solo per i test automatici.
-  window.__accordi = { transpose: transpose, tokensOf: tokensOf, chunksOf: chunksOf, renderSheet: renderSheet };
+  window.__accordi = { parseImport: parseImport, transpose: transpose, tokensOf: tokensOf, chunksOf: chunksOf, renderSheet: renderSheet };
 
   load();
   if (settings.selected && !current()) settings.selected = null;
