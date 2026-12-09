@@ -80,30 +80,45 @@
     position: fixed; top: 0; right: 0; bottom: 0; width: 300px; z-index: 6;
     background: #fff; border-left: 1px solid #e4ddcc;
   }
-  #listHead { height: 108px; padding: 5px 8px 0 16px; border-bottom: 1px solid #eee; }
+  #listHead { height: 150px; padding: 5px 8px 0 16px; border-bottom: 1px solid #eee; }
   #listHead .row { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; height: 54px; }
   #listHead h2 { -webkit-flex: 1; flex: 1; margin: 0; font-size: 22px; }
-  #search { width: 100%; height: 38px; border: 0; background: #f0ede6; padding: 0 12px; font-size: 16px; }
-  #songs {
-    position: absolute; top: 108px; left: 0; right: 0; bottom: 0;
+  .seg { display: -webkit-flex; display: flex; margin: 0 8px 8px 0; background: #f0ede6; border-radius: 9px; padding: 2px; }
+  .seg button { -webkit-flex: 1; flex: 1; height: 32px; font-size: 14px; color: #555; border-radius: 7px; padding: 0 4px; }
+  .seg button.on { background: #fff; color: #c2410c; font-weight: bold; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  #siteSearch, #search { width: 100%; height: 38px; border: 0; background: #f0ede6; padding: 0 12px; font-size: 16px; }
+  .lst {
+    position: absolute; top: 150px; left: 0; right: 0; bottom: 0;
     overflow-y: scroll; -webkit-overflow-scrolling: touch; margin: 0; padding: 0 0 40px; list-style: none;
   }
-  #songs .letter {
+  .lst .letter {
     background: #f6f3ec; color: #8a8072; font-weight: bold; font-size: 13px; padding: 4px 16px;
   }
-  #songs .song {
+  .lst .song {
     display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center;
     padding: 10px 14px 10px 16px; border-bottom: 1px solid #f0ede6; cursor: pointer; min-height: 52px;
   }
-  #songs .song.sel { background: #fae3d6; }
-  #songs .song .txt { -webkit-flex: 1; flex: 1; min-width: 0; }
-  #songs .song .t { font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #songs .song.sel .t { font-weight: bold; }
-  #songs .song .a { font-size: 14px; color: #888; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lst .song.sel { background: #fae3d6; }
+  .lst .song .txt { -webkit-flex: 1; flex: 1; min-width: 0; }
+  .lst .song .t { font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lst .song.sel .t { font-weight: bold; }
+  .lst .song .a { font-size: 14px; color: #888; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .badge {
     color: #c2410c; background: #fbe9df; font-size: 13px; font-weight: bold;
     padding: 3px 8px; border-radius: 12px; margin-left: 8px;
   }
+  .lst .del, .lst .imp {
+    width: 30px; height: 30px; min-width: 30px; padding: 0; border-radius: 15px; margin-left: 10px;
+    color: #fff; font-size: 22px; line-height: 28px; font-weight: bold;
+  }
+  .lst .del { background: #d32f2f; }
+  .lst .imp { background: #c2410c; }
+  .lst .imp.done { background: #2e7d32; font-size: 17px; }
+  .lst .imp[disabled] { color: #fff; opacity: .6; }
+  .lst .art .t { color: #c2410c; }
+  .lst .go { color: #bbb; font-size: 24px; margin-left: 8px; }
+  .lst .info { color: #888; font-size: 14px; padding: 14px 16px; text-align: center; }
+  .lst .back { color: #c2410c; font-weight: bold; padding: 12px 16px; cursor: pointer; border-bottom: 1px solid #f0ede6; }
   #noResults { color: #999; text-align: center; padding: 30px 10px; }
 
   /* Pulsantiera dello scorrimento automatico */
@@ -224,9 +239,15 @@
       <button id="pasteBtn" style="font-size:15px;font-weight:bold" title="Incolla una canzone copiata dal sito">Incolla</button>
       <button id="addBtn" class="big" title="Nuova canzone">+</button>
     </div>
+    <div class="seg">
+      <button id="tabMine" class="on">Repertorio</button>
+      <button id="tabSite">Cerca sul sito</button>
+    </div>
     <input id="search" type="search" placeholder="Cerca titolo, autore, testo" autocorrect="off" autocapitalize="off">
+    <input id="siteSearch" type="search" placeholder="Titolo o artista su accordiespartiti.it" autocorrect="off" autocapitalize="off" style="display:none">
   </div>
-  <ul id="songs"></ul>
+  <ul id="songs" class="lst"></ul>
+  <ul id="siteResults" class="lst" style="display:none"></ul>
 </div>
 
 <div id="editor" class="overlay">
@@ -285,9 +306,10 @@
   }
 
   // ---------- Trasposizione (notazione inglese e italiana) ----------
-  var EN_S = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+  // RE# e SOL# si scrivono sempre MIb e LAb.
+  var EN_S = ['C','C#','D','Eb','E','F','F#','G','Ab','A','A#','B'];
   var EN_F = ['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'];
-  var IT_S = ['Do','Do#','Re','Re#','Mi','Fa','Fa#','Sol','Sol#','La','La#','Si'];
+  var IT_S = ['Do','Do#','Re','Mib','Mi','Fa','Fa#','Sol','Lab','La','La#','Si'];
   var IT_F = ['Do','Reb','Re','Mib','Mi','Fa','Solb','Sol','Lab','La','Sib','Si'];
   var EN_N = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
   var IT_N = [['sol', 7], ['do', 0], ['re', 2], ['mi', 4], ['fa', 5], ['la', 9], ['si', 11]];
@@ -317,12 +339,14 @@
     var names = r.it ? (flat ? IT_F : IT_S) : (flat ? EN_F : EN_S);
     var name = names[(r.v + shift) % 12];
     var written = ch.substring(0, r.len);
-    if (r.it && written.length > 1 && written === written.toUpperCase()) name = name.toUpperCase(); // SOL#, non Sol#
+    if (r.it && written.length > 1 && written === written.toUpperCase()) { // SOL#, non Sol#; MIb, non MIB
+      name = /b$/.test(name) ? name.slice(0, -1).toUpperCase() + 'b' : name.toUpperCase();
+    }
     return name + ch.substring(r.len);
   }
   function transpose(chord, n, acc) {
-    var shift = ((n % 12) + 12) % 12;
-    if (!shift || !chord) return chord;
+    var shift = (((n || 0) % 12) + 12) % 12; // anche a 0: RE# e SOL# diventano MIb e LAb
+    if (!chord) return chord;
     var slash = chord.indexOf('/');
     if (slash > 0) return transposeOne(chord.substring(0, slash), shift, acc) + '/' + transposeOne(chord.substring(slash + 1), shift, acc);
     return transposeOne(chord, shift, acc);
@@ -516,7 +540,8 @@
       html += '<li class="song' + (s.id === settings.selected ? ' sel' : '') + '" data-id="' + esc(s.id) + '">' +
         '<div class="txt"><div class="t">' + esc(s.title || 'Senza titolo') + '</div>' +
         (s.artist ? '<div class="a">' + esc(s.artist) + '</div>' : '') + '</div>' +
-        (s.key ? '<span class="badge">' + esc(transpose(s.key, s.transpose || 0, s.acc)) + '</span>' : '') + '</li>';
+        (s.key ? '<span class="badge">' + esc(transpose(s.key, s.transpose || 0, s.acc)) + '</span>' : '') +
+        '<button class="del" data-del="' + esc(s.id) + '" title="Elimina">&minus;</button></li>';
     }
     if (!shown) html = '<li id="noResults">' + (songs.length ? 'Nessun risultato' : 'Nessuna canzone. Tocca + per aggiungerne una.') + '</li>';
     $('songs').innerHTML = html;
@@ -702,36 +727,55 @@
     document.activeElement && document.activeElement.blur && document.activeElement.blur();
   }
   function updatePreview() { $('preview').innerHTML = renderSheet($('fContent').value, 0); }
-  function saveEditor() {
-    var title = trim($('fTitle').value);
-    if (!title) { alert('Scrivi il titolo della canzone.'); return; }
-    var s = editingId ? findSong(editingId) : null;
-    if (!s) {
-      for (var i = 0; i < songs.length; i++) {
-        if (fold(songs[i].title) === fold(title) && fold(songs[i].artist) === fold(trim($('fArtist').value))) {
-          if (!confirm('\u00abTitle\u00bb c\u2019\u00e8 gi\u00e0. Vuoi sostituirla con questa versione?'.replace('Title', title))) return;
-          s = songs[i];
-          // Tiene la tonalità che avevi scelto, anche se cambia quella originale.
-          var oldR = s.key ? noteRoot(s.key) : null, newR = noteRoot(trim($('fKey').value) || ' ');
-          if (oldR && newR) {
-            var tr = (((oldR.v + (s.transpose || 0) - newR.v) % 12) + 12) % 12;
-            s.transpose = tr > 6 ? tr - 12 : tr;
-          } else if (!oldR || !newR) {
-            s.transpose = 0; s.acc = null;
-          }
-          break;
-        }
-      }
+  function findDuplicate(title, artist) {
+    for (var i = 0; i < songs.length; i++) {
+      if (fold(songs[i].title) === fold(title) && fold(songs[i].artist) === fold(artist)) return songs[i];
     }
-    if (!s) { s = makeSong('', '', '', ''); songs.push(s); }
-    s.title = title;
-    s.artist = trim($('fArtist').value);
-    s.key = trim($('fKey').value);
-    s.content = $('fContent').value;
+    return null;
+  }
+  // Salva una canzone nuova; se c'è già (stesso titolo e autore) chiede se sostituirla,
+  // tenendo la tonalità che avevi scelto anche se cambia quella originale.
+  function upsertSong(d) {
+    var s = findDuplicate(d.title, d.artist);
+    if (s) {
+      if (!confirm('\u00ab' + d.title + '\u00bb c\u2019\u00e8 gi\u00e0. Vuoi sostituirla con questa versione?')) return null;
+      var oldR = s.key ? noteRoot(s.key) : null, newR = d.key ? noteRoot(d.key) : null;
+      if (oldR && newR) {
+        var tr = (((oldR.v + (s.transpose || 0) - newR.v) % 12) + 12) % 12;
+        s.transpose = tr > 6 ? tr - 12 : tr;
+      } else {
+        s.transpose = 0; s.acc = null;
+      }
+    } else {
+      s = makeSong('', '', '', '');
+      songs.push(s);
+    }
+    s.title = d.title; s.artist = d.artist; s.key = d.key; s.content = d.content;
     s.updated = Date.now();
     saveSongs();
+    return s;
+  }
+  function saveEditor() {
+    var d = { title: trim($('fTitle').value), artist: trim($('fArtist').value), key: trim($('fKey').value), content: $('fContent').value };
+    if (!d.title) { alert('Scrivi il titolo della canzone.'); return; }
+    var s = editingId ? findSong(editingId) : null;
+    if (s) {
+      s.title = d.title; s.artist = d.artist; s.key = d.key; s.content = d.content;
+      s.updated = Date.now();
+      saveSongs();
+    } else {
+      s = upsertSong(d);
+      if (!s) return;
+    }
     closeEditor();
     select(s.id);
+  }
+  function removeSong(id) {
+    var s = findSong(id);
+    if (!s || !confirm('Eliminare \u00ab' + s.title + '\u00bb dal repertorio?')) return;
+    songs.splice(songs.indexOf(s), 1);
+    saveSongs();
+    if (settings.selected === id) select(null); else renderList();
   }
   function deleteSong() {
     var s = findSong(editingId);
@@ -802,6 +846,179 @@
     }
   }
 
+  // ---------- Ricerca su accordiespartiti.it ----------
+  // Il sito permette di leggere i suoi dati da altre pagine (API di WordPress), quindi basta l'iPad.
+  var API = 'https://www.accordiespartiti.it/wp-json/wp/v2/';
+  var catNames = {}, catSlugs = {}, siteSeq = 0, siteTimer = null, siteTab = false;
+
+  function getJSON(path, ok, fail) {
+    var x = new XMLHttpRequest();
+    x.open('GET', API + path, true);
+    x.timeout = 20000;
+    x.onload = function () {
+      var d = null;
+      if (x.status >= 200 && x.status < 300) { try { d = JSON.parse(x.responseText); } catch (e) { d = null; } }
+      if (d) ok(d); else fail();
+    };
+    x.onerror = x.ontimeout = function () { fail(); };
+    x.send();
+  }
+  function decodeHtml(s) {
+    var t = document.createElement('textarea');
+    t.innerHTML = String(s || '');
+    return t.value;
+  }
+  function artistName(raw) { // "Rossi (Vasco)" -> "Vasco Rossi"
+    var n = trim(decodeHtml(raw)), m = /^(.*\S)\s*\(([^)]+)\)$/.exec(n);
+    return m ? trim(m[2]) + ' ' + m[1] : n;
+  }
+  function postArtist(p) {
+    var c = p.categories || [], i;
+    // L'indirizzo della pagina contiene l'artista (…/accordi/italiani/rossi-vasco/…): preferisci quella categoria.
+    for (i = 0; i < c.length; i++) {
+      if (catNames[c[i]] && p.link && catSlugs[c[i]] && p.link.indexOf('/' + catSlugs[c[i]] + '/') >= 0) return catNames[c[i]];
+    }
+    for (i = 0; i < c.length; i++) if (catNames[c[i]]) return catNames[c[i]];
+    return '';
+  }
+  function loadCatNames(posts, done) {
+    var ids = [], i, j, c;
+    for (i = 0; i < posts.length; i++) {
+      c = posts[i].categories || [];
+      for (j = 0; j < c.length; j++) if (!catNames[c[j]] && ids.indexOf(c[j]) < 0) ids.push(c[j]);
+    }
+    if (!ids.length) { done(); return; }
+    getJSON('categories?include=' + ids.join(',') + '&per_page=100&_fields=id,name,slug', function (d) {
+      for (var k = 0; k < d.length; k++) { catNames[d[k].id] = artistName(d[k].name); catSlugs[d[k].id] = d[k].slug; }
+      done();
+    }, done);
+  }
+  function siteInfo(msg) { $('siteResults').innerHTML = '<li class="info">' + msg + '</li>'; }
+  function postRow(p) {
+    var title = decodeHtml(p.title && p.title.rendered), artist = postArtist(p), have = findDuplicate(title, artist);
+    return '<li class="song"><div class="txt"><div class="t">' + esc(title) + '</div>' +
+      (artist ? '<div class="a">' + esc(artist) + '</div>' : '') + '</div>' +
+      '<button class="imp' + (have ? ' done' : '') + '" data-imp="' + p.id + '" title="Aggiungi al repertorio">' +
+      (have ? '&#10003;' : '+') + '</button></li>';
+  }
+  function siteSearch() {
+    clearTimeout(siteTimer);
+    var q = trim($('siteSearch').value), seq = ++siteSeq, posts = null, cats = null, failed = false;
+    if (q.length < 2) { siteInfo('Scrivi il titolo di una canzone o il nome di un artista.'); return; }
+    siteInfo('Cerco&hellip;');
+    function done() {
+      if (posts === null || cats === null || seq !== siteSeq) return;
+      if (failed && !posts.length && !cats.length) { siteInfo('Non riesco a raggiungere il sito. Serve la connessione a internet.'); return; }
+      loadCatNames(posts, function () {
+        if (seq !== siteSeq) return;
+        var html = '', i;
+        for (i = 0; i < cats.length; i++) {
+          if (!cats[i].parent || !cats[i].count) continue; // solo artisti, non le categorie generali
+          html += '<li class="song art" data-cat="' + cats[i].id + '"><div class="txt"><div class="t">' + esc(artistName(cats[i].name)) +
+            '</div><div class="a">Artista &middot; ' + cats[i].count + ' canzoni</div></div><span class="go">&rsaquo;</span></li>';
+        }
+        for (i = 0; i < posts.length; i++) html += postRow(posts[i]);
+        $('siteResults').innerHTML = html || '<li class="info">Cerco&hellip;</li>';
+        if (q.split(/\s+/).length >= 2) searchTitleAndArtist(q, seq, html, posts);
+        else if (!html) siteInfo('Nessun risultato. Prova solo con il titolo, oppure solo con l\'artista.');
+      });
+    }
+    getJSON('posts?search=' + encodeURIComponent(q) + '&orderby=relevance&per_page=40&_fields=id,title,categories,link',
+      function (d) { posts = d; done(); }, function () { posts = []; failed = true; done(); });
+    getJSON('categories?search=' + encodeURIComponent(q) + '&per_page=8&hide_empty=true&_fields=id,name,count,parent',
+      function (d) { cats = d; done(); }, function () { cats = []; failed = true; done(); });
+  }
+  // "la cura battiato": cerca una parola che sia un artista e il resto tra i titoli delle sue canzoni.
+  // I risultati trovati così vanno in cima a quelli della ricerca normale (html, already).
+  function searchTitleAndArtist(q, seq, html, already) {
+    var words = q.split(/\s+/), i = words.length; // di solito l'artista è scritto per ultimo
+    var none = function () {
+      if (seq !== siteSeq) return;
+      if (html) $('siteResults').innerHTML = html;
+      else siteInfo('Nessun risultato. Prova solo con il titolo, oppure solo con l\'artista.');
+    };
+    var next = function () {
+      i--;
+      while (i >= 0 && words[i].length < 3) i--;
+      if (i < 0 || words.length < 2 || seq !== siteSeq) { none(); return; }
+      getJSON('categories?search=' + encodeURIComponent(words[i]) + '&per_page=5&hide_empty=true&_fields=id,name,parent', function (cats) {
+        var cat = null;
+        for (var k = 0; k < cats.length; k++) if (cats[k].parent) { cat = cats[k]; break; }
+        if (!cat) { next(); return; }
+        var restWords = words.slice(0, i).concat(words.slice(i + 1)), rest = restWords.join(' ');
+        var need = [];
+        for (var w = 0; w < restWords.length; w++) if (restWords[w].length >= 3) need.push(fold(restWords[w]));
+        if (!need.length) { next(); return; }
+        getJSON('posts?categories=' + cat.id + '&search=' + encodeURIComponent(rest) + '&orderby=relevance&per_page=40&_fields=id,title,categories,link', function (found) {
+          if (seq !== siteSeq) return;
+          var posts = [];
+          for (var f = 0; f < found.length; f++) { // solo i brani il cui titolo contiene le altre parole
+            var t = fold(decodeHtml(found[f].title && found[f].title.rendered)), ok = true;
+            for (var n = 0; n < need.length; n++) if (t.indexOf(need[n]) < 0) ok = false;
+            if (ok) posts.push(found[f]);
+          }
+          if (!posts.length) { next(); return; }
+          loadCatNames(posts, function () {
+            if (seq !== siteSeq) return;
+            var top = '', seen = {}, j;
+            for (j = 0; j < posts.length; j++) { top += postRow(posts[j]); seen[posts[j].id] = true; }
+            // toglie dai risultati normali le canzoni già messe in cima
+            var rest = '';
+            for (j = 0; j < (already || []).length; j++) if (!seen[already[j].id]) rest += postRow(already[j]);
+            var artists = html ? html.split('<li class="song"')[0] : '';
+            $('siteResults').innerHTML = top + artists + rest;
+          });
+        }, none);
+      }, none);
+    };
+    next();
+  }
+  function siteArtist(id) {
+    var seq = ++siteSeq;
+    siteInfo('Carico le canzoni&hellip;');
+    getJSON('posts?categories=' + id + '&per_page=100&orderby=title&order=asc&_fields=id,title,categories,link', function (posts) {
+      if (seq !== siteSeq) return;
+      loadCatNames(posts, function () {
+        var html = '<li class="back" data-back="1">&lsaquo; Torna ai risultati</li>';
+        for (var i = 0; i < posts.length; i++) html += postRow(posts[i]);
+        $('siteResults').innerHTML = html;
+        $('siteResults').scrollTop = 0;
+      });
+    }, function () { if (seq === siteSeq) siteInfo('Non riesco a raggiungere il sito. Serve la connessione a internet.'); });
+  }
+  function importFromSite(id, btn) {
+    btn.disabled = true;
+    btn.innerHTML = '&hellip;';
+    var reset = function (msg) { btn.disabled = false; btn.innerHTML = '+'; if (msg) alert(msg); };
+    getJSON('posts/' + id + '?_fields=id,title,content,categories,link', function (p) {
+      loadCatNames([p], function () {
+        var doc = document.implementation.createHTMLDocument('');
+        doc.body.innerHTML = (p.content && p.content.rendered) || '';
+        var pre = doc.querySelector('pre'), chiave = doc.querySelector('.chiave');
+        if (!pre) { reset('In questa pagina non trovo gli accordi.'); return; }
+        var content = pre.textContent.replace(/\r\n?/g, '\n').replace(/\u00a0/g, ' ').replace(/^\s*\n/, '').replace(/\s+$/, '');
+        var s = upsertSong({
+          title: decodeHtml(p.title && p.title.rendered),
+          artist: postArtist(p),
+          key: chiave ? chiave.getAttribute('name') || '' : '',
+          content: content
+        });
+        if (!s) { reset(); return; }
+        btn.className = 'imp done';
+        btn.innerHTML = '&#10003;';
+        select(s.id);
+      });
+    }, function () { reset('Non riesco a scaricare la canzone. Controlla la connessione.'); });
+  }
+  function setTab(site) {
+    siteTab = site;
+    $('tabMine').className = site ? '' : 'on';
+    $('tabSite').className = site ? 'on' : '';
+    $('search').style.display = $('songs').style.display = site ? 'none' : '';
+    $('siteSearch').style.display = $('siteResults').style.display = site ? '' : 'none';
+    if (site && !$('siteResults').innerHTML) siteInfo('Scrivi il titolo di una canzone o il nome di un artista. Tocca + per aggiungerla al repertorio.');
+  }
+
   // ---------- Backup ----------
   function openBackup() {
     stopScroll();
@@ -847,6 +1064,7 @@
 
   $('songs').addEventListener('click', function (e) {
     var el = e.target;
+    if (el.getAttribute && el.getAttribute('data-del')) { removeSong(el.getAttribute('data-del')); return; }
     while (el && el !== this && !(el.getAttribute && el.getAttribute('data-id'))) el = el.parentNode;
     if (el && el !== this) select(el.getAttribute('data-id'));
   }, false);
@@ -878,6 +1096,25 @@
     previewTimer = setTimeout(updatePreview, 300); // l'iPad 2 è lento: aggiorna l'anteprima a pause
   }, false);
   tap('backupBtn', openBackup);
+  tap('tabMine', function () { setTab(false); });
+  tap('tabSite', function () { setTab(true); $('siteSearch').focus(); });
+  $('siteSearch').addEventListener('input', function () {
+    clearTimeout(siteTimer);
+    siteTimer = setTimeout(siteSearch, 700);
+  }, false);
+  $('siteSearch').addEventListener('keydown', function (e) {
+    if (e.keyCode === 13) { siteSearch(); this.blur(); }
+  }, false);
+  $('siteResults').addEventListener('click', function (e) {
+    var el = e.target;
+    if (el.getAttribute && el.getAttribute('data-imp')) {
+      if (!el.disabled) importFromSite(el.getAttribute('data-imp'), el); // se c'è già, chiede se sostituirla
+      return;
+    }
+    while (el && el !== this && !(el.getAttribute && (el.getAttribute('data-cat') || el.getAttribute('data-back')))) el = el.parentNode;
+    if (!el || el === this) return;
+    if (el.getAttribute('data-back')) siteSearch(); else siteArtist(el.getAttribute('data-cat'));
+  }, false);
   tap('pasteBtn', pasteFromSite);
   tap('bkClose', function () { $('backup').className = 'overlay'; });
   tap('bkSelect', function () { var t = $('backupText'); t.focus(); t.setSelectionRange(0, t.value.length); });
