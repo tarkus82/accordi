@@ -781,7 +781,11 @@
       var s = JSON.parse(localStorage.getItem('accordi.settings') || 'null');
       if (s) for (var k in s) if (s.hasOwnProperty(k)) settings[k] = s[k];
     } catch (e) { songs = null; }
-    if (!songs) { songs = sampleSongs(); saveSongs(true); } // gli esempi non vanno sul sito
+    if (!songs) songs = [];
+    // Toglie le 3 canzoni di prova che le vecchie versioni mettevano al primo avvio.
+    var kept = [], ex = { 'amazing grace|tradizionale': 1, 'bella ciao|tradizionale': 1, 'come si scrive una canzone|guida': 1 };
+    for (var i = 0; i < songs.length; i++) if (!ex[fold(songs[i].title) + '|' + fold(songs[i].artist)]) kept.push(songs[i]);
+    if (kept.length !== songs.length) { songs = kept; saveSongs(true); }
   }
   function saveSongs(fromSite) {
     try { localStorage.setItem(STORE_KEY, JSON.stringify(songs)); }
@@ -800,34 +804,6 @@
   function makeSong(title, artist, key, content) {
     return { id: newId(), title: title, artist: artist, key: key, content: content, transpose: 0, speed: DEFAULT_SPEED, updated: Date.now() };
   }
-  function sampleSongs() {
-    return [
-      makeSong('Amazing Grace', 'Tradizionale', 'G', [
-        '{Intro}', '[G] [C] [G] [D]', '', '{Strofa 1}',
-        'A[G]mazing [G7]grace, how [C]sweet the [G]sound',
-        'That [G]saved a wretch like [D]me',
-        'I [G]once was [G7]lost, but [C]now am [G]found',
-        'Was [Em]blind, but [D]now I [G]see'].join('\n')),
-      makeSong('Bella ciao', 'Tradizionale', 'Lam', [
-        '{Strofa 1}', '[Lam]Una mattina mi son svegliato',
-        'o bella ciao, bella ciao, bella ciao ciao [Rem]ciao',
-        'una mattina mi son sve[Lam]gliato', 'e ho tro[Mi]vato l\'inva[Lam]sor', '',
-        '{Strofa 2}', '[Lam]O partigiano, portami via',
-        'o bella ciao, bella ciao, bella ciao ciao [Rem]ciao',
-        'o partigiano, portami [Lam]via', 'ché mi [Mi]sento di mo[Lam]rir'].join('\n')),
-      makeSong('Come si scrive una canzone', 'Guida', 'C', [
-        '{Accordi}',
-        'Scrivi l\'accordo tra parentesi quadre [C]subito prima della sil[G]laba su cui cade.',
-        'Funziona sia la notazione in[Am]glese che quella ita[Lam]liana.', '',
-        '{Sezioni}', 'Una riga con solo un testo tra parentesi graffe diventa un titolo di sezione.', '',
-        '{Solo accordi}', '[C] [G/B] [Am] [F]', '',
-        '{Trasposizione}', 'I pulsanti − e + in alto cambiano tonalità. La scelta resta salvata per ogni brano.', '',
-        '{Scorrimento automatico}',
-        'Il pulsante rotondo in basso avvia e ferma lo scorrimento; − e + cambiano la velocità.',
-        'Se trascini il testo con il dito lo scorrimento si mette in pausa e riparte quando lo lasci.'].join('\n'))
-    ];
-  }
-
   // ---------- Elenco ----------
   function byTitle(a, b) {
     var x = fold(a.title), y = fold(b.title);
@@ -1838,12 +1814,7 @@
     }, function (st) { if (st === 404) { sync.sha = null; done(null); } else fail(st); });
   }
   function remoteTime(d) { return d.savedMs || Date.parse(d.saved) || 0; }
-  function isOnlySamples() {
-    if (songs.length !== 3) return !songs.length;
-    var t = { 'amazing grace': 1, 'bella ciao': 1, 'come si scrive una canzone': 1 };
-    for (var i = 0; i < songs.length; i++) if (!t[fold(songs[i].title)]) return false;
-    return true;
-  }
+  function isOnlySamples() { return !songs.length; } // dispositivo ancora vuoto
   function refreshAfterSync(before) {
     if (settings.selected && !current()) settings.selected = null;
     renderList();
