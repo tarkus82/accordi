@@ -97,6 +97,16 @@
   input[type=search]::-webkit-search-cancel-button { -webkit-appearance: none; display: none; }
   #siteSearch, #search { padding-right: 36px !important; }
   #siteSearch, #search { width: 100%; height: 38px; border: 0; background: #f0ede6; padding: 0 12px; font-size: 16px; }
+  #choice { position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 30; background: rgba(0,0,0,.45); display: none; }
+  #choice.open { display: block; }
+  #choiceBox { position: absolute; top: 18%; left: 50%; width: 440px; margin-left: -220px; background: #fff; border-radius: 14px;
+    padding: 22px; box-shadow: 0 10px 40px rgba(0,0,0,.3); }
+  #choiceBox p { margin: 0 0 16px; font-size: 17px; line-height: 1.4; }
+  #choiceBox button { display: block; width: 100%; height: 50px; margin-top: 8px; border: 1px solid #e8b89c; font-size: 17px; }
+  #choiceBox button.primary { background: #c2410c; color: #fff; border-color: #c2410c; font-weight: bold; }
+  body.dark #choiceBox { background: #1f1f1f; color: #e8e2d6; }
+  body.dark #choiceBox button { border-color: #6b3a1f; }
+  body.dark #choiceBox button.primary { color: #fff; }
   #syncLine {
     position: absolute; left: 0; right: 0; bottom: 0; height: 26px; line-height: 26px; padding: 0 12px;
     font-size: 12px; color: #8a8072; background: #f6f3ec; border-top: 1px solid #eee;
@@ -395,7 +405,6 @@
     <div class="row">
       <h2 class="brand">DannyChords<small>by Daniele Fazio</small></h2>
       <button id="backupBtn" style="font-size:15px">Backup</button>
-      <button id="pasteBtn" style="font-size:15px;font-weight:bold" title="Incolla una canzone copiata dal sito">Incolla</button>
       <button id="addBtn" class="big" title="Nuova canzone">+</button>
     </div>
     <div class="seg">
@@ -485,6 +494,15 @@
   <ul id="sList"></ul>
 </div>
 
+<div id="choice">
+  <div id="choiceBox">
+    <p id="choiceMsg"></p>
+    <button class="primary" data-c="merge">Unisci (consigliato)</button>
+    <button data-c="remote">Usa quello del sito</button>
+    <button data-c="local">Tieni quello di questo dispositivo</button>
+  </div>
+</div>
+
 <div id="backup" class="overlay">
   <div class="bar">
     <button id="bkClose">Chiudi</button>
@@ -501,6 +519,7 @@
     </div>
     <div class="row">
       <button id="ghPush">Salva ora sul sito</button>
+      <button id="ghMerge" style="font-weight:bold">Unisci con il sito</button>
       <button id="ghPull">Ricarica dal sito</button>
       <button id="ghForget" class="danger">Togli il codice</button>
     </div>
@@ -1245,6 +1264,7 @@
     s.transpose = d === 0 ? 0 : (s.transpose || 0) + d;
     if (s.transpose > 11 || s.transpose < -11) s.transpose = 0;
     s.acc = null;
+    s.updated = Date.now();
     saveSongs();
     var y = window.pageYOffset;
     renderSong();
@@ -1296,6 +1316,7 @@
     if (tr > 6) tr -= 12; // la strada più corta, su o giù
     var name = (r.it ? PICK_IT : PICK_EN)[i];
     s.transpose = tr;
+    s.updated = Date.now();
     s.acc = /b$/.test(name) ? 'b' : (name.indexOf('#') > 0 ? '#' : null);
     saveSongs();
     var y = window.pageYOffset;
@@ -1323,6 +1344,7 @@
     var s = current();
     if (!s) return;
     s.speed = Math.max(0, Math.min(SPEEDS.length - 1, speedIndex() + d));
+    s.updated = Date.now();
     saveSongs();
     updateSpeedLabel();
   }
@@ -1773,6 +1795,58 @@
     renderList();
     renderSong();
   }
+  // Unisce il repertorio del sito con quello di questo dispositivo: non si perde nessuna canzone.
+  // Se la stessa canzone c'è in tutti e due, tiene la versione modificata per ultima.
+  function mergeRemote(d) {
+    var out = songs.slice(), byId = {}, byName = {}, added = 0, newer = 0, i, j, r, key;
+    for (i = 0; i < out.length; i++) {
+      byId[out[i].id] = i;
+      byName[fold(out[i].title) + '|' + fold(out[i].artist)] = i;
+    }
+    for (i = 0; i < d.songs.length; i++) {
+      r = d.songs[i];
+      key = fold(r.title) + '|' + fold(r.artist);
+      j = byId.hasOwnProperty(r.id) ? byId[r.id] : byName.hasOwnProperty(key) ? byName[key] : -1;
+      if (j < 0) { delete r.order; out.push(r); added++; }       // va in fondo all'ordine personale
+      else if ((r.updated || 0) > (out[j].updated || 0)) { r.order = out[j].order; out[j] = r; newer++; }
+    }
+    songs = out;
+    var rs = d.singers || [];
+    for (i = 0; i < rs.length; i++) if (singerIndex(rs[i]) < 0) singerList.push(rs[i]);
+    sync.base = remoteTime(d);
+    saveSingerList(true);
+    syncSingerList();
+    saveSongs(); // segna le modifiche: il risultato va sul sito
+    if (settings.selected && !current()) settings.selected = null;
+    renderList();
+    renderSong();
+    syncStatus('Uniti: ' + added + (added === 1 ? ' canzone nuova' : ' canzoni nuove') + ' dal sito, ' + newer + ' aggiornate' +
+      (sync.token ? '' : ' (per salvarlo sul sito serve il codice in Backup)'));
+  }
+  function keepLocal(d) {
+    sync.base = remoteTime(d);
+    sync.dirty = true;
+    saveSync();
+    pushNow();
+  }
+  var choiceCb = null;
+  function askChoice(msg, cb) {
+    $('choiceMsg').innerHTML = msg;
+    choiceCb = cb;
+    $('choice').className = 'open';
+  }
+  $('choice').addEventListener('click', function (e) {
+    var c = e.target.getAttribute && e.target.getAttribute('data-c');
+    if (!c) return;
+    $('choice').className = '';
+    var cb = choiceCb; choiceCb = null;
+    if (cb) cb(c);
+  }, false);
+  function resolveWith(d, c) {
+    if (c === 'merge') mergeRemote(d);
+    else if (c === 'remote') { applyRemote(d); idleStatus(); }
+    else keepLocal(d);
+  }
   function startSync() {
     syncStatus('Apro il repertorio del sito&hellip;');
     pull(function (d) {
@@ -1783,13 +1857,20 @@
       }
       var rt = remoteTime(d);
       if (sync.dirty && rt > sync.base) {
-        if (confirm('Sul sito c’è un repertorio più recente, ma su questo iPad ci sono modifiche non ancora salvate sul sito.\n\nOK = apri quello del sito\nAnnulla = tieni quello dell’iPad e salvalo sul sito')) applyRemote(d);
-        else pushNow();
+        askChoice('Sul sito c’è un repertorio più recente (' + d.songs.length + ' canzoni), ma su questo dispositivo ci sono modifiche non ancora salvate sul sito. Cosa faccio?',
+          function (c) { resolveWith(d, c); });
+        idleStatus();
+        return;
       } else if (sync.dirty) {
         pushNow();
       } else if (rt !== sync.base) {
-        if (sync.base || isOnlySamples() ||
-            confirm('Sul sito c’è un repertorio (' + d.songs.length + ' canzoni). Aprire quello al posto delle canzoni di questo iPad?')) applyRemote(d);
+        if (sync.base || isOnlySamples()) applyRemote(d);
+        else {
+          askChoice('Sul sito c’è un repertorio (' + d.songs.length + ' canzoni) e su questo dispositivo ce n’è un altro (' + songs.length + ' canzoni). Cosa faccio?',
+            function (c) { resolveWith(d, c); });
+          idleStatus();
+          return;
+        }
       }
       idleStatus();
     }, function (st) {
@@ -2058,6 +2139,13 @@
       if (!d || sync.dirty || !sync.base) pushNow(); else idleStatus();
     }, function (st) { syncStatus(st === 401 ? 'Codice non valido' : 'Non riesco a raggiungere il sito (errore ' + st + ')', true); });
   });
+  tap('ghMerge', function () {
+    syncStatus('Leggo il repertorio del sito&hellip;');
+    pull(function (d) {
+      if (!d) { syncStatus('Sul sito non c’è ancora nessun repertorio: tocca «Salva ora sul sito»'); return; }
+      mergeRemote(d);
+    }, function (st) { syncStatus('Non riesco a leggere il sito (errore ' + st + ')', true); });
+  });
   tap('ghPush', function () { if (!sync.token) { alert('Prima salva il codice d’accesso.'); return; } pushNow(); });
   tap('ghPull', function () {
     if (sync.dirty && !confirm('Ci sono modifiche non ancora salvate sul sito: ricaricando le perdi. Continuare?')) return;
@@ -2095,7 +2183,6 @@
     if (!el || el === this) return;
     if (el.getAttribute('data-back')) siteSearch(); else siteArtist(el.getAttribute('data-cat'));
   }, false);
-  tap('pasteBtn', pasteFromSite);
   tap('bkClose', function () { $('backup').className = 'overlay'; });
   tap('bkSelect', function () { var t = $('backupText'); t.focus(); t.setSelectionRange(0, t.value.length); });
   tap('bkMail', function () {
