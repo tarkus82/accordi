@@ -230,6 +230,48 @@
   body.nolist #scrollbar { right: 20px; }
 
   /* iPad in verticale: elenco più stretto */
+  .sm { display: none; }
+  /* ---------- Cellulare: elenco e canzone a tutto schermo, uno alla volta ---------- */
+  @media (max-width: 640px) {
+    .lg { display: none; } .sm { display: inline; }
+    #list, body.nolist #list { width: 100% !important; border-left: 0; }
+    body.nolist #list { display: none; }
+    #topbar, body.nolist #topbar { right: 0 !important; left: 0; padding: 4px 2px 0; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    #topbar .grp { margin-right: 0 !important; }
+    #topbar button { padding: 0 5px !important; min-width: 36px; font-size: 16px; }
+    #topbar .big { font-size: 20px; }
+    #trLabel { min-width: 46px; font-size: 14px; }
+    #toggleList { -webkit-order: -1; order: -1; font-weight: bold; }
+    #main, body.nolist #main { margin-right: 0 !important; padding: 72px 16px 60vh !important; }
+    #title { font-size: 28px; }
+    #meta { font-size: 16px; }
+    #meta .key { display: block; margin: 4px 0 0; }
+    #empty .brandBig { font-size: 40px; }
+    #scrollbar, body.nolist #scrollbar { right: 10px !important; bottom: 10px; padding: 3px; }
+    #playBtn { width: 54px; height: 54px; }
+    #speedLabel { min-width: 52px; font-size: 12px; }
+    #listHead h2 { font-size: 21px !important; }
+    .brand small { font-size: 11px !important; }
+    #keyBox { left: 4px; width: 320px; }
+    #keyGrid button { width: 70px; }
+    #choiceBox { left: 12px; right: 12px; width: auto; margin-left: 0; top: 12%; }
+    /* schermate di modifica: tutto in colonna, si scorre */
+    .overlay.open { overflow-y: scroll; -webkit-overflow-scrolling: touch; }
+    .overlay .bar { position: -webkit-sticky; position: sticky; top: 0; z-index: 2; }
+    .fields { -webkit-flex-wrap: wrap; flex-wrap: wrap; }
+    .fields input, #fTitle, #fArtist, #fKey, #mTitle { margin: 0 0 6px 0 !important; -webkit-flex: 1 1 100% !important; flex: 1 1 100% !important; width: 100% !important; }
+    .singersRow { -webkit-flex-wrap: wrap; flex-wrap: wrap; }
+    .cols { position: relative !important; top: auto !important; height: 60vh; }
+    #fContent { width: 100% !important; border-right: 0 !important; }
+    #preview { display: none; }
+    #medley .cols3 { position: relative; top: auto; }
+    .mcol { position: relative !important; left: auto !important; right: auto !important; width: auto !important;
+      top: auto; bottom: auto; max-height: 45vh; border-right: 0; border-bottom: 1px solid #e4ddcc; }
+    #sList { position: relative; top: auto; }
+    #backupText { position: relative; top: auto; left: auto; right: auto; bottom: auto; display: block; width: calc(100% - 24px); height: 40vh; margin: 0 12px 12px; }
+    .syncbox .row { -webkit-flex-wrap: wrap; flex-wrap: wrap; }
+    .syncbox input { -webkit-flex: 1 1 100%; flex: 1 1 100%; margin: 0 0 6px; }
+  }
   @media (max-width: 800px) {
     #list { width: 250px; }
     #listHead h2 { font-size: 16px; }
@@ -367,7 +409,7 @@
   </div>
   <div class="sp"></div>
   <button id="themeBtn" class="big" title="Tema chiaro o scuro">&#9680;</button>
-  <button id="editBtn">Modifica</button>
+  <button id="editBtn"><span class="lg">Modifica</span><span class="sm">&#9998;&#65038;</span></button>
   <button id="toggleList">Elenco</button>
 </div>
 
@@ -1257,6 +1299,7 @@
     renderList();
     renderSong();
     window.scrollTo(0, 0);
+    if (isPhone()) setListVisible(!id); // sul cellulare: la canzone a tutto schermo, oppure l'elenco
   }
   function changeTranspose(d) {
     var s = current();
@@ -1276,11 +1319,12 @@
     saveSettings();
     $('sheet').style.fontSize = settings.fontSize + 'px';
   }
+  function isPhone() { return !!(window.matchMedia && window.matchMedia('(max-width: 640px)').matches); }
   function setListVisible(v) {
     settings.showList = v;
     saveSettings();
     if (v) document.body.classList.remove('nolist'); else document.body.classList.add('nolist');
-    $('toggleList').innerHTML = v ? 'Nascondi elenco' : 'Elenco';
+    $('toggleList').innerHTML = isPhone() ? '&lsaquo; Elenco' : (v ? 'Nascondi elenco' : 'Elenco');
   }
 
   // ---------- Scelta diretta della tonalità ----------
@@ -1741,7 +1785,7 @@
     $('ghStatus').innerHTML = msg;
   }
   function idleStatus() {
-    if (!sync.token) syncStatus(sync.base ? 'Repertorio del sito (sola lettura: manca il codice in Backup)' : 'Salvato solo su questo iPad');
+    if (!sync.token) syncStatus(sync.base ? 'Repertorio del sito (sola lettura: manca il codice in Backup)' : 'Salvato solo su questo dispositivo');
     else if (sync.dirty) syncStatus('Modifiche da salvare sul sito&hellip;');
     else syncStatus(sync.last ? 'Salvato sul sito alle ' + hhmm(sync.last) : 'Collegato al sito');
   }
@@ -1875,7 +1919,7 @@
       idleStatus();
     }, function (st) {
       syncReady = true;
-      syncStatus(st === 0 ? 'Senza internet: uso la copia su questo iPad' : 'Non riesco a leggere il sito (errore ' + st + ')', st !== 0);
+      syncStatus(st === 0 ? 'Senza internet: uso la copia su questo dispositivo' : 'Non riesco a leggere il sito (errore ' + st + ')', st !== 0);
     });
   }
   function schedulePush() {
@@ -2158,7 +2202,7 @@
     }, function (st) { syncStatus('Non riesco a leggere il sito (errore ' + st + ')', true); });
   });
   tap('ghForget', function () {
-    if (!confirm('Togliere il codice da questo iPad? Le modifiche non verranno più salvate sul sito.')) return;
+    if (!confirm('Togliere il codice da questo dispositivo? Le modifiche non verranno più salvate sul sito.')) return;
     sync.token = '';
     saveSync();
     $('ghToken').value = '';
@@ -2212,7 +2256,11 @@
   loadSync();
   loadSingerList();
   applyTheme();
-  setListVisible(settings.showList !== false);
+  setListVisible(isPhone() ? !current() : settings.showList !== false);
+  // girando il telefono o ridimensionando la finestra il pulsante cambia nome
+  window.addEventListener('resize', function () {
+    $('toggleList').innerHTML = isPhone() ? '&lsaquo; Elenco' : (settings.showList ? 'Nascondi elenco' : 'Elenco');
+  }, false);
   renderList();
   renderSong();
   startSync(); // apre il repertorio del sito
