@@ -94,8 +94,14 @@
   input[type=search]::-webkit-search-cancel-button { -webkit-appearance: none; display: none; }
   #siteSearch, #search { padding-right: 36px !important; }
   #siteSearch, #search { width: 100%; height: 38px; border: 0; background: #f0ede6; padding: 0 12px; font-size: 16px; }
+  #syncLine {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 26px; line-height: 26px; padding: 0 12px;
+    font-size: 12px; color: #8a8072; background: #f6f3ec; border-top: 1px solid #eee;
+    overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  }
+  #syncLine.err { color: #c62828; }
   .lst {
-    position: absolute; top: 150px; left: 0; right: 0; bottom: 0;
+    position: absolute; top: 150px; left: 0; right: 0; bottom: 26px;
     overflow-y: scroll; -webkit-overflow-scrolling: touch; margin: 0; padding: 0 0 40px; list-style: none;
   }
   .lst .letter {
@@ -250,8 +256,13 @@
     overflow-y: scroll; -webkit-overflow-scrolling: touch; font-size: 17px;
   }
   .danger { color: #c62828; }
+  .syncbox { margin: 12px; padding: 12px 14px; background: #fff; border: 1px solid #e4ddcc; border-radius: 12px; font-size: 15px; }
+  .syncbox b { display: block; margin-bottom: 6px; }
+  .syncbox .row { display: -webkit-flex; display: flex; margin-top: 8px; }
+  .syncbox input { -webkit-flex: 1; flex: 1; min-width: 0; height: 40px; border: 1px solid #ddd; padding: 0 10px; font-size: 15px; margin-right: 6px; }
+  #ghStatus { color: #8a8072; margin-top: 8px; font-size: 14px; }
   #backupText {
-    position: absolute; top: 120px; left: 12px; right: 12px; bottom: 12px; width: auto;
+    position: absolute; top: 330px; left: 12px; right: 12px; bottom: 12px; width: auto;
     border: 1px solid #ddd; padding: 10px; font-family: Menlo, Courier, monospace; font-size: 12px; resize: none;
   }
   #backup .help { padding-top: 10px; font-size: 15px; }
@@ -300,6 +311,10 @@
   body.dark .cols { border-top-color: #2c2c2c; }
   body.dark #fContent { border-right-color: #2c2c2c; }
   body.dark .help { color: #8a847a; }
+  body.dark #syncLine { background: #222; color: #8f8778; border-top-color: #2c2c2c; }
+  body.dark #syncLine.err { color: #ff6b6b; }
+  body.dark .syncbox { background: #1f1f1f; border-color: #333; }
+  body.dark .syncbox input { background: #2a2a2a; color: #e8e2d6; border-color: #333; }
   body.dark .help.hint { color: #fff; }
   body.dark .danger { color: #ff6b6b; }
   body.dark .lst .newmed, body.dark .sheet .piece { color: #ff9a5c; }
@@ -389,6 +404,7 @@
   </div>
   <ul id="songs" class="lst"></ul>
   <ul id="siteResults" class="lst" style="display:none"></ul>
+  <div id="syncLine"></div>
 </div>
 
 <div id="editor" class="overlay">
@@ -466,8 +482,22 @@
     <h3>Backup del repertorio</h3>
     <span style="width:80px"></span>
   </div>
-  <div class="help">Le canzoni sono salvate solo su questo iPad. Ogni tanto mandati una copia per email.
-    Per ripristinare: incolla qui sotto il testo di un backup e tocca &laquo;Importa&raquo;.</div>
+  <div class="syncbox">
+    <b>Repertorio sul sito</b>
+    All'avvio l'app apre il repertorio salvato sul sito (repertorio.json). Per salvare sul sito le modifiche
+    fatte qui serve, una volta sola, il codice d'accesso GitHub.
+    <div class="row">
+      <input id="ghToken" type="password" placeholder="Codice d'accesso (github_pat_&hellip;)" autocorrect="off" autocapitalize="off" spellcheck="false">
+      <button id="ghSave" style="font-weight:bold">Salva codice</button>
+    </div>
+    <div class="row">
+      <button id="ghPush">Salva ora sul sito</button>
+      <button id="ghPull">Ricarica dal sito</button>
+      <button id="ghForget" class="danger">Togli il codice</button>
+    </div>
+    <div id="ghStatus"></div>
+  </div>
+  <div class="help">Copia di sicurezza: mandatela ogni tanto per email. Per ripristinare, incolla qui sotto il testo di un backup e tocca &laquo;Importa&raquo;.</div>
   <div class="acts">
     <button id="bkMail">Invia per email</button>
     <button id="bkSelect">Seleziona tutto</button>
@@ -670,11 +700,12 @@
       var s = JSON.parse(localStorage.getItem('accordi.settings') || 'null');
       if (s) for (var k in s) if (s.hasOwnProperty(k)) settings[k] = s[k];
     } catch (e) { songs = null; }
-    if (!songs) { songs = sampleSongs(); saveSongs(); }
+    if (!songs) { songs = sampleSongs(); saveSongs(true); } // gli esempi non vanno sul sito
   }
-  function saveSongs() {
+  function saveSongs(fromSite) {
     try { localStorage.setItem(STORE_KEY, JSON.stringify(songs)); }
     catch (e) { alert('Non riesco a salvare. Se Safari è in navigazione privata, disattivala.'); }
+    if (!fromSite) markDirty();
   }
   function saveSettings() {
     try { localStorage.setItem('accordi.settings', JSON.stringify(settings)); } catch (e) {}
@@ -762,9 +793,10 @@
     try { singerList = JSON.parse(localStorage.getItem('accordi.singerList') || '[]') || []; } catch (e) { singerList = []; }
     syncSingerList();
   }
-  function saveSingerList() {
+  function saveSingerList(fromSite) {
     singerList.sort(function (a, b) { var x = fold(a), y = fold(b); return x < y ? -1 : x > y ? 1 : 0; });
     try { localStorage.setItem('accordi.singerList', JSON.stringify(singerList)); } catch (e) {}
+    if (!fromSite) markDirty();
   }
   function singerIndex(name) {
     for (var i = 0; i < singerList.length; i++) if (fold(singerList[i]) === fold(name)) return i;
@@ -1650,6 +1682,152 @@
     if (site && !$('siteResults').innerHTML) siteInfo('Scrivi il titolo di una canzone o il nome di un artista. Tocca + per aggiungerla al repertorio.');
   }
 
+  // ---------- Repertorio sul sito (repertorio.json nel repository GitHub) ----------
+  // Si legge e si scrive con le API di GitHub: rispondono subito, mentre il sito si aggiorna dopo qualche minuto.
+  var GH_FILE = 'https://api.github.com/repos/tarkus82/accordi/contents/repertorio.json';
+  var GH_BLOB = 'https://api.github.com/repos/tarkus82/accordi/git/blobs/';
+  var sync = { token: '', sha: null, base: 0, dirty: false, last: 0 };
+  var changeSeq = 0, pushTimer = null, pushing = false, pushAgain = false, syncReady = false;
+
+  function loadSync() {
+    try {
+      var s = JSON.parse(localStorage.getItem('accordi.sync') || 'null');
+      if (s) for (var k in s) if (s.hasOwnProperty(k)) sync[k] = s[k];
+    } catch (e) {}
+  }
+  function saveSync() { try { localStorage.setItem('accordi.sync', JSON.stringify(sync)); } catch (e) {} }
+  function markDirty() {
+    changeSeq++;
+    if (!syncReady) return; // durante l'avvio non segna niente
+    sync.dirty = true;
+    saveSync();
+    schedulePush();
+  }
+  function hhmm(t) { var d = new Date(t); return (d.getHours() < 10 ? '0' : '') + d.getHours() + ':' + (d.getMinutes() < 10 ? '0' : '') + d.getMinutes(); }
+  function syncStatus(msg, err) {
+    $('syncLine').innerHTML = '&#9729;&#65038; ' + msg;
+    $('syncLine').className = err ? 'err' : '';
+    $('ghStatus').innerHTML = msg;
+  }
+  function idleStatus() {
+    if (!sync.token) syncStatus(sync.base ? 'Repertorio del sito (sola lettura: manca il codice in Backup)' : 'Salvato solo su questo iPad');
+    else if (sync.dirty) syncStatus('Modifiche da salvare sul sito&hellip;');
+    else syncStatus(sync.last ? 'Salvato sul sito alle ' + hhmm(sync.last) : 'Collegato al sito');
+  }
+  function toB64(str) { return btoa(unescape(encodeURIComponent(str))); }
+  function fromB64(b) { return decodeURIComponent(escape(atob(String(b).replace(/\s/g, '')))); }
+  function gh(method, url, body, ok, fail) {
+    var x = new XMLHttpRequest();
+    x.open(method, url + (method === 'GET' ? (url.indexOf('?') < 0 ? '?' : '&') + 't=' + Date.now() : ''), true);
+    x.setRequestHeader('Accept', 'application/vnd.github+json');
+    if (sync.token) x.setRequestHeader('Authorization', 'Bearer ' + sync.token);
+    if (body) x.setRequestHeader('Content-Type', 'application/json');
+    x.timeout = 30000;
+    x.onload = function () {
+      var d = null;
+      try { d = JSON.parse(x.responseText); } catch (e) {}
+      if (x.status >= 200 && x.status < 300) ok(d); else fail(x.status, d);
+    };
+    x.onerror = x.ontimeout = function () { fail(0, null); };
+    x.send(body ? JSON.stringify(body) : null);
+  }
+  // Legge repertorio.json: done(dati) oppure done(null) se il file non c'è ancora.
+  function pull(done, fail) {
+    gh('GET', GH_FILE + '?ref=main', null, function (meta) {
+      sync.sha = meta.sha;
+      var parse = function (text) {
+        var d = null;
+        try { d = JSON.parse(text); } catch (e) {}
+        if (d && d.songs) done(d); else fail(0);
+      };
+      if (meta.content) { parse(fromB64(meta.content)); return; }
+      gh('GET', GH_BLOB + meta.sha, null, function (b) { parse(fromB64(b.content)); }, fail); // file grande: si legge a parte
+    }, function (st) { if (st === 404) { sync.sha = null; done(null); } else fail(st); });
+  }
+  function remoteTime(d) { return d.savedMs || Date.parse(d.saved) || 0; }
+  function isOnlySamples() {
+    if (songs.length !== 3) return !songs.length;
+    var t = { 'amazing grace': 1, 'bella ciao': 1, 'come si scrive una canzone': 1 };
+    for (var i = 0; i < songs.length; i++) if (!t[fold(songs[i].title)]) return false;
+    return true;
+  }
+  function applyRemote(d) {
+    songs = d.songs;
+    singerList = d.singers || [];
+    saveSongs(true);
+    saveSingerList(true);
+    syncSingerList();
+    sync.base = remoteTime(d);
+    sync.dirty = false;
+    saveSync();
+    if (settings.selected && !current()) settings.selected = null;
+    renderList();
+    renderSong();
+  }
+  function startSync() {
+    syncStatus('Apro il repertorio del sito&hellip;');
+    pull(function (d) {
+      syncReady = true;
+      if (!d) { // sul sito non c'è ancora: lo crea con il repertorio di questo iPad
+        if (sync.token && !isOnlySamples()) pushNow(); else idleStatus();
+        return;
+      }
+      var rt = remoteTime(d);
+      if (sync.dirty && rt > sync.base) {
+        if (confirm('Sul sito c’è un repertorio più recente, ma su questo iPad ci sono modifiche non ancora salvate sul sito.\n\nOK = apri quello del sito\nAnnulla = tieni quello dell’iPad e salvalo sul sito')) applyRemote(d);
+        else pushNow();
+      } else if (sync.dirty) {
+        pushNow();
+      } else if (rt !== sync.base) {
+        if (sync.base || isOnlySamples() ||
+            confirm('Sul sito c’è un repertorio (' + d.songs.length + ' canzoni). Aprire quello al posto delle canzoni di questo iPad?')) applyRemote(d);
+      }
+      idleStatus();
+    }, function (st) {
+      syncReady = true;
+      syncStatus(st === 0 ? 'Senza internet: uso la copia su questo iPad' : 'Non riesco a leggere il sito (errore ' + st + ')', st !== 0);
+    });
+  }
+  function schedulePush() {
+    idleStatus();
+    if (!sync.token) return;
+    clearTimeout(pushTimer);
+    pushTimer = setTimeout(pushNow, 4000); // raggruppa le modifiche fatte di seguito
+  }
+  function pushNow(retried) {
+    clearTimeout(pushTimer);
+    if (!sync.token) { idleStatus(); return; }
+    if (pushing) { pushAgain = true; return; }
+    pushing = true;
+    var now = Date.now(), seq = changeSeq;
+    var data = { app: 'Accordi', saved: new Date(now).toISOString(), savedMs: now, singers: singerList, songs: songs };
+    var body = { message: 'Repertorio aggiornato dall’app', content: toB64(JSON.stringify(data, null, 1)), branch: 'main' };
+    if (sync.sha) body.sha = sync.sha;
+    syncStatus('Salvo sul sito&hellip;');
+    gh('PUT', GH_FILE, body, function (res) {
+      pushing = false;
+      sync.sha = res && res.content ? res.content.sha : sync.sha;
+      sync.base = now;
+      sync.last = now;
+      sync.dirty = seq !== changeSeq; // altre modifiche arrivate nel frattempo?
+      saveSync();
+      idleStatus();
+      if (pushAgain || sync.dirty) { pushAgain = false; schedulePush(); }
+    }, function (st) {
+      pushing = false;
+      if ((st === 409 || st === 422) && !retried) { // il file è cambiato: prende il nuovo riferimento e riprova
+        gh('GET', GH_FILE + '?ref=main', null, function (m) { sync.sha = m.sha; pushNow(true); },
+          function (s2) { if (s2 === 404) { sync.sha = null; pushNow(true); } else syncStatus('Non riesco a salvare sul sito', true); });
+        return;
+      }
+      if (st === 401 || st === 403) syncStatus('Il codice d’accesso non funziona: controllalo in Backup', true);
+      else if (st === 0) syncStatus('Senza internet: salvo sul sito appena torna la connessione', true);
+      else syncStatus('Non riesco a salvare sul sito (errore ' + st + ')', true);
+    });
+  }
+  // Appena torna la connessione, manda le modifiche rimaste.
+  window.addEventListener('online', function () { if (sync.dirty) pushNow(); }, false);
+
   // ---------- Backup ----------
   function openBackup() {
     stopScroll();
@@ -1857,7 +2035,38 @@
     clearTimeout(previewTimer);
     previewTimer = setTimeout(updatePreview, 300); // l'iPad 2 è lento: aggiorna l'anteprima a pause
   }, false);
-  tap('backupBtn', openBackup);
+  tap('backupBtn', function () { openBackup(); $('ghToken').value = sync.token ? '••••••••' : ''; idleStatus(); });
+  tap('ghSave', function () {
+    var t = trim($('ghToken').value);
+    if (!t || /^•+$/.test(t)) { alert('Incolla il codice d’accesso di GitHub.'); return; }
+    sync.token = t;
+    saveSync();
+    $('ghToken').value = '••••••••';
+    $('ghToken').blur();
+    // prova il codice: se sul sito non c'è ancora il file, lo crea con questo repertorio
+    syncStatus('Controllo il codice&hellip;');
+    pull(function (d) {
+      if (!d || sync.dirty || !sync.base) pushNow(); else idleStatus();
+    }, function (st) { syncStatus(st === 401 ? 'Codice non valido' : 'Non riesco a raggiungere il sito (errore ' + st + ')', true); });
+  });
+  tap('ghPush', function () { if (!sync.token) { alert('Prima salva il codice d’accesso.'); return; } pushNow(); });
+  tap('ghPull', function () {
+    if (sync.dirty && !confirm('Ci sono modifiche non ancora salvate sul sito: ricaricando le perdi. Continuare?')) return;
+    syncStatus('Ricarico dal sito&hellip;');
+    pull(function (d) {
+      if (!d) { syncStatus('Sul sito non c’è ancora nessun repertorio'); return; }
+      applyRemote(d);
+      idleStatus();
+      $('backup').className = 'overlay';
+    }, function (st) { syncStatus('Non riesco a leggere il sito (errore ' + st + ')', true); });
+  });
+  tap('ghForget', function () {
+    if (!confirm('Togliere il codice da questo iPad? Le modifiche non verranno più salvate sul sito.')) return;
+    sync.token = '';
+    saveSync();
+    $('ghToken').value = '';
+    idleStatus();
+  });
   tap('tabMine', function () { setTab(false); });
   tap('tabSite', function () { setTab(true); $('siteSearch').focus(); });
   $('siteSearch').addEventListener('input', function () {
@@ -1904,11 +2113,13 @@
 
   load();
   if (settings.selected && !current()) settings.selected = null;
+  loadSync();
   loadSingerList();
   applyTheme();
   setListVisible(settings.showList !== false);
   renderList();
   renderSong();
+  startSync(); // apre il repertorio del sito
 })();
 </script>
 </body>
