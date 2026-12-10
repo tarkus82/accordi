@@ -540,7 +540,7 @@
   <div id="choiceBox">
     <p id="choiceMsg"></p>
     <button class="primary" data-c="merge">Unisci (consigliato)</button>
-    <button data-c="remote">Usa quello del sito</button>
+    <button data-c="remote">Usa quello del gruppo</button>
     <button data-c="local">Tieni quello di questo dispositivo</button>
   </div>
 </div>
@@ -552,17 +552,17 @@
     <span style="width:80px"></span>
   </div>
   <div class="syncbox">
-    <b>Repertorio sul sito</b>
-    All'avvio l'app apre il repertorio salvato sul sito (repertorio.json). Per salvare sul sito le modifiche
-    fatte qui serve, una volta sola, il codice d'accesso GitHub.
+    <b>Repertorio del gruppo</b>
+    Il repertorio &egrave; condiviso con il gruppo in un archivio privato: lo vede e lo modifica solo chi ha il codice del gruppo.
+    Inseriscilo una volta su ogni dispositivo.
     <div class="row">
-      <input id="ghToken" type="password" placeholder="Codice d'accesso (github_pat_&hellip;)" autocorrect="off" autocapitalize="off" spellcheck="false">
+      <input id="ghToken" type="password" placeholder="Codice del gruppo (github_pat_&hellip;)" autocorrect="off" autocapitalize="off" spellcheck="false">
       <button id="ghSave" style="font-weight:bold">Salva codice</button>
     </div>
     <div class="row">
-      <button id="ghPush">Salva ora sul sito</button>
-      <button id="ghMerge" style="font-weight:bold">Unisci con il sito</button>
-      <button id="ghPull">Ricarica dal sito</button>
+      <button id="ghPush">Salva ora</button>
+      <button id="ghMerge" style="font-weight:bold">Unisci</button>
+      <button id="ghPull">Ricarica</button>
       <button id="ghForget" class="danger">Togli il codice</button>
     </div>
     <div id="ghStatus"></div>
@@ -1511,6 +1511,7 @@
   function removeSong(id) {
     var s = findSong(id);
     if (!s || !confirm('Eliminare \u00ab' + s.title + '\u00bb dal repertorio?')) return;
+    markDeleted(s.id);
     songs.splice(songs.indexOf(s), 1);
     saveSongs();
     if (settings.selected === id) select(null); else renderList();
@@ -1518,6 +1519,7 @@
   function deleteSong() {
     var s = findSong(editingId);
     if (!s || !confirm('Eliminare «' + s.title + '»?')) return;
+    markDeleted(s.id);
     songs.splice(songs.indexOf(s), 1);
     saveSongs();
     closeEditor();
@@ -1757,20 +1759,25 @@
     if (site && !$('siteResults').innerHTML) siteInfo('Scrivi il titolo di una canzone o il nome di un artista. Tocca + per aggiungerla al repertorio.');
   }
 
-  // ---------- Repertorio sul sito (repertorio.json nel repository GitHub) ----------
-  // Si legge e si scrive con le API di GitHub: rispondono subito, mentre il sito si aggiorna dopo qualche minuto.
-  var GH_FILE = 'https://api.github.com/repos/tarkus82/accordi/contents/repertorio.json';
-  var GH_BLOB = 'https://api.github.com/repos/tarkus82/accordi/git/blobs/';
+  // ---------- Repertorio del gruppo (repertorio.json nell'archivio privato tarkus82/accordi-dati) ----------
+  // Si legge e si scrive con le API di GitHub, usando il codice del gruppo. Più persone possono modificare:
+  // le modifiche si uniscono canzone per canzone, e le canzoni eliminate restano eliminate.
+  var GH_FILE = 'https://api.github.com/repos/tarkus82/accordi-dati/contents/repertorio.json';
+  var GH_BLOB = 'https://api.github.com/repos/tarkus82/accordi-dati/git/blobs/';
   var sync = { token: '', sha: null, base: 0, dirty: false, last: 0 };
+  var deleted = {}; // id della canzone -> quando è stata eliminata
   var changeSeq = 0, pushTimer = null, pushing = false, pushAgain = false, syncReady = false;
 
   function loadSync() {
     try {
       var s = JSON.parse(localStorage.getItem('accordi.sync') || 'null');
       if (s) for (var k in s) if (s.hasOwnProperty(k)) sync[k] = s[k];
+      deleted = JSON.parse(localStorage.getItem('accordi.deleted') || '{}') || {};
     } catch (e) {}
   }
   function saveSync() { try { localStorage.setItem('accordi.sync', JSON.stringify(sync)); } catch (e) {} }
+  function saveDeleted() { try { localStorage.setItem('accordi.deleted', JSON.stringify(deleted)); } catch (e) {} }
+  function markDeleted(id) { deleted[id] = Date.now(); saveDeleted(); }
   function markDirty() {
     changeSeq++;
     if (!syncReady) return; // durante l'avvio non segna niente
@@ -1785,9 +1792,9 @@
     $('ghStatus').innerHTML = msg;
   }
   function idleStatus() {
-    if (!sync.token) syncStatus(sync.base ? 'Repertorio del sito (sola lettura: manca il codice in Backup)' : 'Salvato solo su questo dispositivo');
-    else if (sync.dirty) syncStatus('Modifiche da salvare sul sito&hellip;');
-    else syncStatus(sync.last ? 'Salvato sul sito alle ' + hhmm(sync.last) : 'Collegato al sito');
+    if (!sync.token) syncStatus('Per il repertorio del gruppo inserisci il codice in Backup');
+    else if (sync.dirty) syncStatus('Modifiche da salvare&hellip;');
+    else syncStatus(sync.last ? 'Repertorio del gruppo &middot; salvato alle ' + hhmm(sync.last) : 'Repertorio del gruppo &middot; aggiornato');
   }
   function toB64(str) { return btoa(unescape(encodeURIComponent(str))); }
   function fromB64(b) { return decodeURIComponent(escape(atob(String(b).replace(/\s/g, '')))); }
@@ -1826,46 +1833,70 @@
     for (var i = 0; i < songs.length; i++) if (!t[fold(songs[i].title)]) return false;
     return true;
   }
+  function refreshAfterSync(before) {
+    if (settings.selected && !current()) settings.selected = null;
+    renderList();
+    var after = current() ? JSON.stringify(current()) : '';
+    if (after !== before) { var y = window.pageYOffset; renderSong(); window.scrollTo(0, y); } // solo se la canzone aperta è cambiata
+  }
   function applyRemote(d) {
+    var before = current() ? JSON.stringify(current()) : '';
     songs = d.songs;
     singerList = d.singers || [];
+    deleted = d.deleted || {};
+    saveDeleted();
     saveSongs(true);
     saveSingerList(true);
     syncSingerList();
     sync.base = remoteTime(d);
     sync.dirty = false;
     saveSync();
-    if (settings.selected && !current()) settings.selected = null;
-    renderList();
-    renderSong();
+    refreshAfterSync(before);
   }
-  // Unisce il repertorio del sito con quello di questo dispositivo: non si perde nessuna canzone.
-  // Se la stessa canzone c'è in tutti e due, tiene la versione modificata per ultima.
-  function mergeRemote(d) {
-    var out = songs.slice(), byId = {}, byName = {}, added = 0, newer = 0, i, j, r, key;
-    for (i = 0; i < out.length; i++) {
-      byId[out[i].id] = i;
-      byName[fold(out[i].title) + '|' + fold(out[i].artist)] = i;
+  function songKey(s) { return fold(s.title) + '|' + fold(s.artist); }
+  function isDeleted(s) { return deleted[s.id] && deleted[s.id] >= (s.updated || 0); }
+  // Unisce il repertorio del gruppo con quello di questo dispositivo: per ogni canzone vince la modifica più recente.
+  function mergeRemote(d, quiet) {
+    var before = current() ? JSON.stringify(current()) : '';
+    var rdel = d.deleted || {}, localWins = false, k, i, j, r, s, key;
+    for (k in rdel) if (rdel.hasOwnProperty(k) && !(deleted[k] >= rdel[k])) deleted[k] = rdel[k];
+    for (k in deleted) if (deleted.hasOwnProperty(k) && !(rdel[k] >= deleted[k])) localWins = true; // eliminazioni da comunicare
+    var out = [], byId = {}, byName = {}, inRemote = {}, added = 0, newer = 0;
+    for (i = 0; i < songs.length; i++) {
+      s = songs[i];
+      if (isDeleted(s)) continue;
+      byId[s.id] = out.length; byName[songKey(s)] = out.length; out.push(s);
     }
     for (i = 0; i < d.songs.length; i++) {
       r = d.songs[i];
-      key = fold(r.title) + '|' + fold(r.artist);
+      if (isDeleted(r)) continue;
+      key = songKey(r);
       j = byId.hasOwnProperty(r.id) ? byId[r.id] : byName.hasOwnProperty(key) ? byName[key] : -1;
-      if (j < 0) { delete r.order; out.push(r); added++; }       // va in fondo all'ordine personale
-      else if ((r.updated || 0) > (out[j].updated || 0)) { r.order = out[j].order; out[j] = r; newer++; }
+      if (j < 0) { delete r.order; out.push(r); inRemote[r.id] = true; added++; continue; }
+      inRemote[out[j].id] = true;
+      var lu = out[j].updated || 0, ru = r.updated || 0;
+      if (ru > lu) { r.order = out[j].order; out[j] = r; newer++; }
+      else if (lu > ru || out[j].id !== r.id) localWins = true;
     }
+    for (i = 0; i < out.length; i++) if (!inRemote[out[i].id]) localWins = true; // canzoni nuove fatte qui
     songs = out;
     var rs = d.singers || [];
     for (i = 0; i < rs.length; i++) if (singerIndex(rs[i]) < 0) singerList.push(rs[i]);
+    for (i = 0; i < singerList.length; i++) {
+      var found = false;
+      for (j = 0; j < rs.length; j++) if (fold(rs[j]) === fold(singerList[i])) found = true;
+      if (!found) localWins = true;
+    }
     sync.base = remoteTime(d);
+    saveDeleted();
     saveSingerList(true);
     syncSingerList();
-    saveSongs(); // segna le modifiche: il risultato va sul sito
-    if (settings.selected && !current()) settings.selected = null;
-    renderList();
-    renderSong();
-    syncStatus('Uniti: ' + added + (added === 1 ? ' canzone nuova' : ' canzoni nuove') + ' dal sito, ' + newer + ' aggiornate' +
-      (sync.token ? '' : ' (per salvarlo sul sito serve il codice in Backup)'));
+    saveSongs(true);
+    if (localWins) markDirty(); else { sync.dirty = false; saveSync(); }
+    refreshAfterSync(before);
+    if (!quiet || added || newer) {
+      syncStatus('Dal gruppo: ' + added + (added === 1 ? ' canzone nuova' : ' canzoni nuove') + ', ' + newer + (newer === 1 ? ' aggiornata' : ' aggiornate'));
+    } else idleStatus();
   }
   function keepLocal(d) {
     sync.base = remoteTime(d);
@@ -1891,53 +1922,58 @@
     else if (c === 'remote') { applyRemote(d); idleStatus(); }
     else keepLocal(d);
   }
+  function syncError(st) {
+    if (st === 401 || st === 403) syncStatus('Il codice del gruppo non funziona: controllalo in Backup', true);
+    else if (st === 404) syncStatus('Il codice non dà accesso al repertorio del gruppo: controllalo in Backup', true);
+    else if (st === 0) syncStatus('Senza internet: uso la copia su questo dispositivo', true);
+    else syncStatus('Non riesco a leggere il repertorio del gruppo (errore ' + st + ')', true);
+  }
   function startSync() {
-    syncStatus('Apro il repertorio del sito&hellip;');
+    if (!sync.token) { syncReady = true; idleStatus(); return; }
+    syncStatus('Apro il repertorio del gruppo&hellip;');
     pull(function (d) {
       syncReady = true;
-      if (!d) { // sul sito non c'è ancora: lo crea con il repertorio di questo iPad
-        if (sync.token && !isOnlySamples()) pushNow(); else idleStatus();
+      if (!d) { // il repertorio del gruppo non esiste ancora: lo crea con quello di questo dispositivo
+        if (!isOnlySamples()) pushNow(); else idleStatus();
         return;
       }
-      var rt = remoteTime(d);
-      if (sync.dirty && rt > sync.base) {
-        askChoice('Sul sito c’è un repertorio più recente (' + d.songs.length + ' canzoni), ma su questo dispositivo ci sono modifiche non ancora salvate sul sito. Cosa faccio?',
+      if (!sync.base && !isOnlySamples()) { // primo collegamento di un dispositivo che ha già canzoni sue
+        askChoice('Il repertorio del gruppo ha ' + d.songs.length + ' canzoni e su questo dispositivo ce ne sono ' + songs.length + '. Cosa faccio?',
           function (c) { resolveWith(d, c); });
         idleStatus();
         return;
-      } else if (sync.dirty) {
-        pushNow();
-      } else if (rt !== sync.base) {
-        if (sync.base || isOnlySamples()) applyRemote(d);
-        else {
-          askChoice('Sul sito c’è un repertorio (' + d.songs.length + ' canzoni) e su questo dispositivo ce n’è un altro (' + songs.length + ' canzoni). Cosa faccio?',
-            function (c) { resolveWith(d, c); });
-          idleStatus();
-          return;
-        }
       }
-      idleStatus();
-    }, function (st) {
-      syncReady = true;
-      syncStatus(st === 0 ? 'Senza internet: uso la copia su questo dispositivo' : 'Non riesco a leggere il sito (errore ' + st + ')', st !== 0);
-    });
+      if (!sync.base) { applyRemote(d); idleStatus(); return; }
+      if (remoteTime(d) !== sync.base || sync.dirty) mergeRemote(d, true); else idleStatus();
+    }, function (st) { syncReady = true; syncError(st); });
   }
+  // Ogni minuto, e quando riapri l'app, guarda se gli altri hanno cambiato qualcosa.
+  function checkRemote() {
+    if (!sync.token || !syncReady || pushing || choiceCb || document.hidden) return;
+    pull(function (d) {
+      if (d && !pushing && remoteTime(d) !== sync.base) mergeRemote(d, true);
+    }, function () {});
+  }
+  setInterval(checkRemote, 60000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) checkRemote(); }, false);
+
   function schedulePush() {
     idleStatus();
     if (!sync.token) return;
     clearTimeout(pushTimer);
     pushTimer = setTimeout(pushNow, 4000); // raggruppa le modifiche fatte di seguito
   }
-  function pushNow(retried) {
+  function pushNow(attempt) {
+    attempt = attempt || 0;
     clearTimeout(pushTimer);
     if (!sync.token) { idleStatus(); return; }
     if (pushing) { pushAgain = true; return; }
     pushing = true;
     var now = Date.now(), seq = changeSeq;
-    var data = { app: 'DannyChords', saved: new Date(now).toISOString(), savedMs: now, singers: singerList, songs: songs };
+    var data = { app: 'DannyChords', saved: new Date(now).toISOString(), savedMs: now, singers: singerList, deleted: deleted, songs: songs };
     var body = { message: 'Repertorio aggiornato dall’app', content: toB64(JSON.stringify(data, null, 1)), branch: 'main' };
     if (sync.sha) body.sha = sync.sha;
-    syncStatus('Salvo sul sito&hellip;');
+    syncStatus('Salvo&hellip;');
     gh('PUT', GH_FILE, body, function (res) {
       pushing = false;
       sync.sha = res && res.content ? res.content.sha : sync.sha;
@@ -1949,18 +1985,21 @@
       if (pushAgain || sync.dirty) { pushAgain = false; schedulePush(); }
     }, function (st) {
       pushing = false;
-      if ((st === 409 || st === 422) && !retried) { // il file è cambiato: prende il nuovo riferimento e riprova
-        gh('GET', GH_FILE + '?ref=main', null, function (m) { sync.sha = m.sha; pushNow(true); },
-          function (s2) { if (s2 === 404) { sync.sha = null; pushNow(true); } else syncStatus('Non riesco a salvare sul sito', true); });
+      if ((st === 409 || st === 422) && attempt < 3) {
+        // qualcun altro ha salvato nel frattempo: unisce le sue modifiche alle nostre e riprova
+        pull(function (d) {
+          if (d) mergeRemote(d, true); else sync.sha = null;
+          if (sync.dirty || !d) pushNow(attempt + 1); else idleStatus();
+        }, syncError);
         return;
       }
-      if (st === 401 || st === 403) syncStatus('Il codice d’accesso non funziona: controllalo in Backup', true);
-      else if (st === 0) syncStatus('Senza internet: salvo sul sito appena torna la connessione', true);
-      else syncStatus('Non riesco a salvare sul sito (errore ' + st + ')', true);
+      if (st === 0) syncStatus('Senza internet: salvo appena torna la connessione', true);
+      else if (st === 401 || st === 403 || st === 404) syncError(st);
+      else syncStatus('Non riesco a salvare (errore ' + st + ')', true);
     });
   }
   // Appena torna la connessione, manda le modifiche rimaste.
-  window.addEventListener('online', function () { if (sync.dirty) pushNow(); }, false);
+  window.addEventListener('online', function () { if (sync.dirty) pushNow(); else checkRemote(); }, false);
 
   // ---------- Backup ----------
   function openBackup() {
@@ -2177,32 +2216,28 @@
     saveSync();
     $('ghToken').value = '••••••••';
     $('ghToken').blur();
-    // prova il codice: se sul sito non c'è ancora il file, lo crea con questo repertorio
-    syncStatus('Controllo il codice&hellip;');
-    pull(function (d) {
-      if (!d || sync.dirty || !sync.base) pushNow(); else idleStatus();
-    }, function (st) { syncStatus(st === 401 ? 'Codice non valido' : 'Non riesco a raggiungere il sito (errore ' + st + ')', true); });
+    startSync(); // apre il repertorio del gruppo (o lo crea, se è il primo)
   });
   tap('ghMerge', function () {
     syncStatus('Leggo il repertorio del sito&hellip;');
     pull(function (d) {
-      if (!d) { syncStatus('Sul sito non c’è ancora nessun repertorio: tocca «Salva ora sul sito»'); return; }
+      if (!d) { syncStatus('Il repertorio del gruppo non c’è ancora: tocca «Salva ora»'); return; }
       mergeRemote(d);
-    }, function (st) { syncStatus('Non riesco a leggere il sito (errore ' + st + ')', true); });
+    }, syncError);
   });
-  tap('ghPush', function () { if (!sync.token) { alert('Prima salva il codice d’accesso.'); return; } pushNow(); });
+  tap('ghPush', function () { if (!sync.token) { alert('Prima salva il codice del gruppo.'); return; } sync.dirty = true; pushNow(); });
   tap('ghPull', function () {
-    if (sync.dirty && !confirm('Ci sono modifiche non ancora salvate sul sito: ricaricando le perdi. Continuare?')) return;
-    syncStatus('Ricarico dal sito&hellip;');
+    if (sync.dirty && !confirm('Ci sono modifiche non ancora salvate: ricaricando le perdi. Continuare?')) return;
+    syncStatus('Ricarico il repertorio del gruppo&hellip;');
     pull(function (d) {
-      if (!d) { syncStatus('Sul sito non c’è ancora nessun repertorio'); return; }
+      if (!d) { syncStatus('Il repertorio del gruppo non c’è ancora'); return; }
       applyRemote(d);
       idleStatus();
       $('backup').className = 'overlay';
-    }, function (st) { syncStatus('Non riesco a leggere il sito (errore ' + st + ')', true); });
+    }, syncError);
   });
   tap('ghForget', function () {
-    if (!confirm('Togliere il codice da questo dispositivo? Le modifiche non verranno più salvate sul sito.')) return;
+    if (!confirm('Togliere il codice da questo dispositivo? Le modifiche non verranno più salvate nel repertorio del gruppo.')) return;
     sync.token = '';
     saveSync();
     $('ghToken').value = '';
