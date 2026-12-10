@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
-<meta name="apple-mobile-web-app-title" content="Accordi">
+<meta name="apple-mobile-web-app-title" content="DannyChords">
 <link rel="apple-touch-icon" href="icon.png">
-<title>Accordi</title>
+<title>DannyChords</title>
 <style>
   /* Scritto per Safari di iOS 9 (iPad 2): niente CSS grid, niente variabili CSS. */
   * { -webkit-box-sizing: border-box; box-sizing: border-box; -webkit-tap-highlight-color: rgba(0,0,0,0); }
@@ -82,7 +82,10 @@
   }
   #listHead { height: 150px; padding: 5px 8px 0 16px; border-bottom: 1px solid #eee; }
   #listHead .row { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; height: 54px; }
-  #listHead h2 { -webkit-flex: 1; flex: 1; margin: 0; font-size: 22px; }
+  #listHead h2 { -webkit-flex: 1; flex: 1; margin: 0; font-size: 21px; line-height: 1.05; letter-spacing: -.01em; }
+  .brand small { display: block; font-size: 11px; font-weight: normal; color: #8a8072; letter-spacing: .02em; margin-top: 2px; }
+  #empty .brandBig { font-family: Georgia, "Times New Roman", serif; font-size: 52px; font-weight: bold; color: #c2410c; letter-spacing: -.01em; }
+  #empty .by { font-size: 18px; color: #8a8072; margin: 4px 0 40px; letter-spacing: .04em; }
   .seg { display: -webkit-flex; display: flex; margin: 0 8px 8px 0; background: #f0ede6; border-radius: 9px; padding: 2px; }
   .seg button { -webkit-flex: 1; flex: 1; height: 32px; font-size: 14px; color: #555; border-radius: 7px; padding: 0 4px; }
   .seg button.on { background: #fff; color: #c2410c; font-weight: bold; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
@@ -219,7 +222,8 @@
   /* iPad in verticale: elenco più stretto */
   @media (max-width: 800px) {
     #list { width: 250px; }
-    #listHead h2 { font-size: 0; }
+    #listHead h2 { font-size: 16px; }
+    .brand small { font-size: 9px; }
     #listHead button { padding: 0 6px; }
     #topbar { right: 250px; padding-left: 2px; }
     #topbar .grp { margin-right: 2px; }
@@ -281,6 +285,7 @@
   body.dark #keyGrid button.cur { background: #c2410c; color: #fff; border-color: #c2410c; }
   body.dark #keyGrid button.orig { border-color: #ff9a5c; }
   body.dark #meta, body.dark #empty { color: #9a948a; }
+  body.dark #empty .brandBig { color: #ff9a5c; }
   body.dark #meta .key, body.dark .sheet .ch, body.dark .lst .art .t, body.dark .lst .back { color: #ff9a5c; }
   body.dark #rule { background: #5a3420; }
   body.dark .sheet .sec { color: #8f8778; }
@@ -365,7 +370,11 @@
 </div>
 
 <div id="main">
-  <div id="empty">Tocca una canzone nell'elenco a destra.</div>
+  <div id="empty">
+    <div class="brandBig">DannyChords</div>
+    <div class="by">by Daniele Fazio</div>
+    Tocca una canzone nell'elenco a destra.
+  </div>
   <div id="song" style="display:none">
     <h1 id="title"></h1>
     <div id="meta"></div>
@@ -384,7 +393,7 @@
 <div id="list">
   <div id="listHead">
     <div class="row">
-      <h2>Repertorio</h2>
+      <h2 class="brand">DannyChords<small>by Daniele Fazio</small></h2>
       <button id="backupBtn" style="font-size:15px">Backup</button>
       <button id="pasteBtn" style="font-size:15px;font-weight:bold" title="Incolla una canzone copiata dal sito">Incolla</button>
       <button id="addBtn" class="big" title="Nuova canzone">+</button>
@@ -1800,7 +1809,7 @@
     if (pushing) { pushAgain = true; return; }
     pushing = true;
     var now = Date.now(), seq = changeSeq;
-    var data = { app: 'Accordi', saved: new Date(now).toISOString(), savedMs: now, singers: singerList, songs: songs };
+    var data = { app: 'DannyChords', saved: new Date(now).toISOString(), savedMs: now, singers: singerList, songs: songs };
     var body = { message: 'Repertorio aggiornato dall’app', content: toB64(JSON.stringify(data, null, 1)), branch: 'main' };
     if (sync.sha) body.sha = sync.sha;
     syncStatus('Salvo sul sito&hellip;');
@@ -1831,14 +1840,14 @@
   // ---------- Backup ----------
   function openBackup() {
     stopScroll();
-    $('backupText').value = JSON.stringify({ app: 'Accordi', saved: new Date().toISOString(), singers: singerList, songs: songs }, null, 1);
+    $('backupText').value = JSON.stringify({ app: 'DannyChords', saved: new Date().toISOString(), singers: singerList, songs: songs }, null, 1);
     $('backup').className = 'overlay open';
   }
   function importBackup() {
     var data;
     try { data = JSON.parse($('backupText').value); } catch (e) { data = null; }
     var list = data && (data.songs || data);
-    if (!list || typeof list.length !== 'number') { alert('Il testo incollato non sembra un backup di Accordi.'); return; }
+    if (!list || typeof list.length !== 'number') { alert('Il testo incollato non sembra un backup di DannyChords.'); return; }
     if (!confirm('Importare ' + list.length + ' canzoni? Quelle già presenti con lo stesso nome verranno aggiornate.')) return;
     var added = 0, i, j, s, found;
     for (i = 0; i < list.length; i++) {
@@ -2090,7 +2099,7 @@
   tap('bkClose', function () { $('backup').className = 'overlay'; });
   tap('bkSelect', function () { var t = $('backupText'); t.focus(); t.setSelectionRange(0, t.value.length); });
   tap('bkMail', function () {
-    window.location.href = 'mailto:?subject=' + encodeURIComponent('Backup Accordi') +
+    window.location.href = 'mailto:?subject=' + encodeURIComponent('Backup DannyChords') +
       '&body=' + encodeURIComponent($('backupText').value);
   });
   tap('bkImport', importBackup);

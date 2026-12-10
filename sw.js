@@ -1,5 +1,5 @@
 // Tiene l'app disponibile offline (iOS 11.3 e successivi, solo su HTTPS).
-var CACHE = 'accordi-v10';
+var CACHE = 'accordi-v11';
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(['./', 'index.html']); }));
   self.skipWaiting();
