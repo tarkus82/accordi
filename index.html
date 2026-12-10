@@ -268,7 +268,6 @@
     .mcol { position: relative !important; left: auto !important; right: auto !important; width: auto !important;
       top: auto; bottom: auto; max-height: 45vh; border-right: 0; border-bottom: 1px solid #e4ddcc; }
     #sList { position: relative; top: auto; }
-    #backupText { position: relative; top: auto; left: auto; right: auto; bottom: auto; display: block; width: calc(100% - 24px); height: 40vh; margin: 0 12px 12px; }
     .syncbox .row { -webkit-flex-wrap: wrap; flex-wrap: wrap; }
     .syncbox input { -webkit-flex: 1 1 100%; flex: 1 1 100%; margin: 0 0 6px; }
   }
@@ -317,12 +316,14 @@
   .syncbox .row { display: -webkit-flex; display: flex; margin-top: 8px; }
   .syncbox input { -webkit-flex: 1; flex: 1; min-width: 0; height: 40px; border: 1px solid #ddd; padding: 0 10px; font-size: 15px; margin-right: 6px; }
   #ghStatus { color: #8a8072; margin-top: 8px; font-size: 14px; }
+  #backup.open { overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  #bkArea { display: none; margin-top: 10px; }
+  #bkArea.open { display: block; }
+  #bkHint { color: #8a8072; font-size: 14px; margin-bottom: 6px; }
   #backupText {
-    position: absolute; top: 330px; left: 12px; right: 12px; bottom: 12px; width: auto;
+    display: block; width: 100%; height: 45vh; box-sizing: border-box; -webkit-box-sizing: border-box;
     border: 1px solid #ddd; padding: 10px; font-family: Menlo, Courier, monospace; font-size: 12px; resize: none;
   }
-  #backup .help { padding-top: 10px; font-size: 15px; }
-  #backup .acts { padding: 0 6px; }
 
   /* ---------- Tema scuro ---------- */
   body.dark { background: #141414; color: #e8e2d6; }
@@ -567,13 +568,23 @@
     </div>
     <div id="ghStatus"></div>
   </div>
-  <div class="help">Copia di sicurezza: mandatela ogni tanto per email. Per ripristinare, incolla qui sotto il testo di un backup e tocca &laquo;Importa&raquo;.</div>
-  <div class="acts">
-    <button id="bkMail">Invia per email</button>
-    <button id="bkSelect">Seleziona tutto</button>
-    <button id="bkImport">Importa</button>
+  <div class="syncbox">
+    <b>Copia di sicurezza</b>
+    Mandatela ogni tanto per email. Per ripristinare un backup tocca &laquo;Importa&raquo; e incolla il suo testo.
+    <div class="row">
+      <button id="bkMail">Invia per email</button>
+      <button id="bkShow">Mostra il testo</button>
+      <button id="bkImport">Importa</button>
+    </div>
+    <div id="bkArea">
+      <div id="bkHint"></div>
+      <textarea id="backupText" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
+      <div class="row">
+        <button id="bkSelect">Seleziona tutto</button>
+        <button id="bkDoImport" style="font-weight:bold">Importa questo testo</button>
+      </div>
+    </div>
   </div>
-  <textarea id="backupText" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
 </div>
 
 <script>
@@ -2004,8 +2015,19 @@
   // ---------- Backup ----------
   function openBackup() {
     stopScroll();
-    $('backupText').value = JSON.stringify({ app: 'DannyChords', saved: new Date().toISOString(), singers: singerList, songs: songs }, null, 1);
+    showBkArea(false);
     $('backup').className = 'overlay open';
+  }
+  function backupJson() { return JSON.stringify({ app: 'DannyChords', saved: new Date().toISOString(), singers: singerList, songs: songs }, null, 1); }
+  // mode: false = chiuso, 'show' = mostra il backup attuale, 'import' = campo vuoto dove incollare
+  function showBkArea(mode) {
+    $('bkArea').className = mode ? 'open' : '';
+    $('bkShow').innerHTML = mode === 'show' ? 'Nascondi il testo' : 'Mostra il testo';
+    $('bkSelect').style.display = mode === 'show' ? '' : 'none';
+    $('bkDoImport').style.display = mode === 'import' ? '' : 'none';
+    $('backupText').value = mode === 'show' ? backupJson() : '';
+    $('bkHint').innerHTML = mode === 'import' ? 'Incolla qui il testo del backup, poi tocca &laquo;Importa questo testo&raquo;.' : '';
+    if (mode === 'import') $('backupText').focus();
   }
   function importBackup() {
     var data;
@@ -2266,9 +2288,11 @@
   tap('bkSelect', function () { var t = $('backupText'); t.focus(); t.setSelectionRange(0, t.value.length); });
   tap('bkMail', function () {
     window.location.href = 'mailto:?subject=' + encodeURIComponent('Backup DannyChords') +
-      '&body=' + encodeURIComponent($('backupText').value);
+      '&body=' + encodeURIComponent(backupJson());
   });
-  tap('bkImport', importBackup);
+  tap('bkShow', function () { showBkArea($('bkSelect').style.display === 'none' || !$('bkArea').className ? 'show' : false); });
+  tap('bkImport', function () { showBkArea('import'); });
+  tap('bkDoImport', importBackup);
 
   // Quando c'è una nuova versione dell'app, la carica.
   if (window.applicationCache) {
